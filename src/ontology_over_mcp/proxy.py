@@ -288,9 +288,10 @@ class ProxyValidationSummary:
     skill_imports: dict[str, list[str]]
     guarded_tools: list[str]
     rdf_syntax_verified: bool
+    extensions: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "status": "valid",
             "proxyName": self.proxy_name,
             "originId": self.origin_id,
@@ -303,6 +304,9 @@ class ProxyValidationSummary:
             "rdfSyntaxVerified": self.rdf_syntax_verified,
             "ontologiesList": self.ontologies_manifest,
         }
+        if self.extensions:
+            out["extensions"] = self.extensions
+        return out
 
 
 @dataclass
@@ -316,6 +320,9 @@ class OntologyProxyConfig:
     skills: list[SidecarSkillSpec] = field(default_factory=list)
     tool_contracts: dict[str, ToolSemanticContract] = field(default_factory=dict)
     runtime: ProxyRuntimeConfig = field(default_factory=ProxyRuntimeConfig)
+    extensions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    base_dir: pathlib.Path | None = None
+    env_map: dict[str, str] | None = None
     source_path: pathlib.Path | None = None
 
     @classmethod
@@ -368,6 +375,15 @@ class OntologyProxyConfig:
             raise ValueError("'runtime' must be a JSON object.")
         runtime = ProxyRuntimeConfig.from_dict(raw_runtime, base_dir=anchor, env_map=env_map)
 
+        raw_extensions = data.get("extensions") or {}
+        if not isinstance(raw_extensions, dict):
+            raise ValueError("'extensions' must be a JSON object keyed by extension name.")
+        extensions_map: dict[str, dict[str, Any]] = {}
+        for ext_name, ext_cfg in raw_extensions.items():
+            if not isinstance(ext_cfg, dict):
+                raise ValueError(f"Extension config for '{ext_name}' must be a JSON object.")
+            extensions_map[str(ext_name)] = dict(ext_cfg)
+
         return cls(
             proxy_name=proxy_name,
             origin_id=origin_id,
@@ -376,6 +392,9 @@ class OntologyProxyConfig:
             skills=skills,
             tool_contracts=contracts,
             runtime=runtime,
+            extensions=extensions_map,
+            base_dir=anchor,
+            env_map=dict(env_map) if env_map is not None else None,
             source_path=source_path,
         )
 
@@ -480,6 +499,19 @@ class OntologyProxyConfig:
         except ImportError:
             rdf_checked = False
 
+        extensions_summary: dict[str, Any] = {}
+        if self.extensions:
+            from .extension import ExtensionRegistry
+
+            anchor = self.base_dir or (
+                self.source_path.parent if self.source_path is not None else pathlib.Path.cwd()
+            )
+            for ext_name, ext_cfg in self.extensions.items():
+                ext_cls = ExtensionRegistry.resolve(ext_name)
+                extensions_summary[ext_name] = ext_cls.validate_config(
+                    ext_cfg, base_dir=anchor, env_map=self.env_map
+                )
+
         target_desc = (
             f"{self.upstream.command} {' '.join(self.upstream.args)}".strip()
             if self.upstream.transport_type == "stdio"
@@ -500,6 +532,7 @@ class OntologyProxyConfig:
             skill_imports=skill_imports,
             guarded_tools=sorted(self.tool_contracts.keys()),
             rdf_syntax_verified=rdf_checked,
+            extensions=extensions_summary,
         )
 
 
@@ -597,14 +630,16 @@ def build_proxy_server(
     audit_hash_session_id: bool | None = None,
     receipt_secret: str | None = None,
     require_signed_receipt: bool | None = None,
+    extensions: list[Any] | None = None,
 ) -> tuple[Any, Any]:
     """
     Create a live transparent FastMCP proxy server wrapping `config.upstream`
     (or an in-memory `upstream_override` FastMCP instance for testing), mounted
     with sidecar `ontology://` TBoxes, `skill://` SOPs, `_meta` contract injection,
-    and `OntologyOverMCPMiddleware` OWL-RL + SHACL guardrails.
+    optional `OntologyExtension` plugins, and `OntologyOverMCPMiddleware` guardrails.
     """
     config.validate_offline()
+    from .extension import ExtensionRegistry
     from .provider import OntologyProvider
     from .reasoner import DualCoreTBoxReasoner
     from .store import WorkflowReceiptCodec
@@ -680,5 +715,16 @@ def build_proxy_server(
 
     for contract in config.tool_contracts.values():
         provider.register_overlay_contract(contract)
+
+    anchor = config.base_dir or (
+        config.source_path.parent if config.source_path is not None else pathlib.Path.cwd()
+    )
+    for ext_name, ext_cfg in config.extensions.items():
+        ext_cls = ExtensionRegistry.resolve(ext_name)
+        ext_instance = ext_cls.from_config(ext_cfg, base_dir=anchor, env_map=config.env_map)
+        provider.use(ext_instance)
+
+    for extra_ext in extensions or []:
+        provider.use(extra_ext)
 
     return proxy_mcp, provider

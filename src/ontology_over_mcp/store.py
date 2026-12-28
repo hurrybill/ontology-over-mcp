@@ -52,6 +52,7 @@ class EphemeralSessionState:
     owl_tbox: Graph = field(default_factory=Graph)
     shacl_tbox: Graph = field(default_factory=Graph)
     audit_trace: list[dict[str, Any]] = field(default_factory=list)
+    extension_state: dict[str, Any] = field(default_factory=dict)
     created_at: float = field(default_factory=time.time)
     last_accessed_at: float = field(default_factory=time.time)
 
@@ -100,6 +101,7 @@ class EphemeralSessionState:
             "fact_expiries": expiries_list,
             "loaded_ontologies": dict(self.loaded_ontologies),
             "audit_trace": list(self.audit_trace),
+            "extension_state": dict(self.extension_state),
             "created_at": self.created_at,
             "last_accessed_at": self.last_accessed_at,
         }
@@ -125,6 +127,7 @@ class EphemeralSessionState:
             },
             hydrated_ontologies=set(),
             audit_trace=list(data.get("audit_trace") or []),
+            extension_state=dict(data.get("extension_state") or {}),
             created_at=float(data.get("created_at", time.time())),
             last_accessed_at=float(data.get("last_accessed_at", time.time())),
         )

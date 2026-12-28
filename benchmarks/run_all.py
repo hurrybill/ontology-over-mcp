@@ -15,12 +15,14 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from benchmarks.compare_mcp_modes import print_summary_table, run_three_way_comparison  # noqa: E402
+from benchmarks.eval_kg_goal_reliability import print_kg_eval_summary, run_kg_evaluation  # noqa: E402
 from benchmarks.reliability_suite import print_reliability_summary, run_reliability_suite  # noqa: E402
 
 
 async def run_all(iterations: int, pairs: int, soak: int) -> dict[str, object]:
     cmp_report = await run_three_way_comparison(latency_iterations=iterations)
     rel_report = await run_reliability_suite(concurrency_pairs=pairs, soak_workflows=soak)
+    kg_report = await run_kg_evaluation()
     return {
         "environment": {
             "python": platform.python_version(),
@@ -28,6 +30,7 @@ async def run_all(iterations: int, pairs: int, soak: int) -> dict[str, object]:
         },
         "three_way_comparison": cmp_report,
         "reliability_suite": rel_report,
+        "kg_extension_evaluation": kg_report,
     }
 
 
@@ -43,6 +46,8 @@ def main() -> None:
     print_summary_table(full["three_way_comparison"])  # type: ignore[arg-type]
     print()
     print_reliability_summary(full["reliability_suite"])  # type: ignore[arg-type]
+    print()
+    print_kg_eval_summary(full["kg_extension_evaluation"])  # type: ignore[arg-type]
 
     if ns.json_out:
         out_path = pathlib.Path(ns.json_out)
@@ -50,7 +55,9 @@ def main() -> None:
         out_path.write_text(json.dumps(full, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"\nSaved full JSON report to {out_path}")
 
-    if not full["reliability_suite"]["overall_passed"]:  # type: ignore[index]
+    rel_ok = bool(full["reliability_suite"]["overall_passed"])  # type: ignore[index]
+    kg_ok = bool(full["kg_extension_evaluation"]["overall_passed"])  # type: ignore[index]
+    if not (rel_ok and kg_ok):
         raise SystemExit(1)
 
 

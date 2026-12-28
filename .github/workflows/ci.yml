@@ -50,10 +50,14 @@ jobs:
           python examples/proxy/proxy_zero_intrusion_demo.py
           python examples/stateless_lifecycle_demo.py
           python examples/k8s_safe_drain_demo.py
+          python examples/kg_goal_planning_demo.py
+          python examples/kg_react_agent_demo.py
+          python benchmarks/eval_kg_goal_reliability.py
           python benchmarks/llm_eval_runner.py --dry-run
       - name: Run dual-process stdio check and compiled SKILL.md pack check
         run: |
           python examples/proxy/stdio_check.py
+          onto-mcp-proxy validate -c examples/kg/mes_kg_proxy_config.json --json
           onto-mcp-proxy compile -i examples/packs/manufacturing_loto/SKILL.md \
             -o compiled-ci-mes --upstream-cmd "python ../examples/proxy/legacy_third_party_mes_server.py"
           onto-mcp-proxy validate -c compiled-ci-mes/proxy-config.json --json

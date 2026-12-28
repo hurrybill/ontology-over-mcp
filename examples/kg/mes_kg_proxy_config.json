@@ -1,0 +1,157 @@
+{
+  "proxy_name": "OntoGuard-Legacy-MES-KG-Proxy",
+  "origin_id": "legacy-mes-vendor-kg-01",
+  "upstream": {
+    "type": "stdio",
+    "command": "python3",
+    "args": ["../proxy/legacy_third_party_mes_server.py"],
+    "env": {
+      "MES_ENV": "${MES_ENV:-production}"
+    }
+  },
+  "ontologies": [
+    {
+      "uri": "ontology://manufacturing/equipment/tbox.ttl",
+      "path": "../ontologies/manufacturing/equipment/tbox.ttl",
+      "ontology_iri": "http://example.org/ontology-over-mcp/manufacturing#",
+      "description": "产线设备、空间工位与 LOTO 安全锁纯 TBox 契约",
+      "version": "1.0.0"
+    }
+  ],
+  "skills": [
+    {
+      "uri": "skill://controller-maintenance/SKILL.md",
+      "path": "../skills/controller-maintenance/SKILL.md"
+    }
+  ],
+  "tool_contracts": {
+    "inspect_station_assets": {
+      "requiredOntologies": [
+        "ontology://manufacturing/equipment/tbox.ttl"
+      ],
+      "postconditionEffect": {
+        "format": "declarative-path-v1",
+        "rootIdField": "station_id",
+        "rootStaticTypes": [
+          "http://example.org/ontology-over-mcp/manufacturing#Workstation"
+        ],
+        "collections": [
+          {
+            "collectionField": "assets",
+            "itemIdField": "asset_id",
+            "dynamicTypeField": "rdf_class",
+            "dynamicTypeNamespace": "http://example.org/ontology-over-mcp/manufacturing#",
+            "linkToRootPredicate": "http://example.org/ontology-over-mcp/manufacturing#locatedAtStation",
+            "itemRules": [
+              {
+                "jsonField": "operating_state",
+                "predicate": "http://example.org/ontology-over-mcp/manufacturing#operatingState",
+                "nodeKind": "literal",
+                "datatype": "http://www.w3.org/2001/XMLSchema#string"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "acquire_loto_lock": {
+      "requiredOntologies": [
+        "ontology://manufacturing/equipment/tbox.ttl"
+      ],
+      "precondition": {
+        "invocationClass": "http://example.org/ontology-over-mcp/manufacturing#AcquireLockInvocation",
+        "targetShape": "http://example.org/ontology-over-mcp/manufacturing#AcquireLockPreconditionShape",
+        "argBindings": {
+          "device_id": {
+            "predicate": "http://example.org/ontology-over-mcp/manufacturing#targetDevice",
+            "nodeKind": "iri"
+          }
+        }
+      },
+      "postconditionEffect": {
+        "format": "declarative-path-v1",
+        "rootIdField": "lock_id",
+        "rootStaticTypes": [
+          "http://example.org/ontology-over-mcp/manufacturing#ActiveSafetyLock"
+        ],
+        "rootRules": [
+          {
+            "jsonField": "locked_device_id",
+            "predicate": "http://example.org/ontology-over-mcp/manufacturing#locksEquipment",
+            "nodeKind": "iri"
+          }
+        ]
+      }
+    },
+    "reset_controller_firmware": {
+      "requiredOntologies": [
+        "ontology://manufacturing/equipment/tbox.ttl"
+      ],
+      "precondition": {
+        "invocationClass": "http://example.org/ontology-over-mcp/manufacturing#ResetFirmwareInvocation",
+        "targetShape": "http://example.org/ontology-over-mcp/manufacturing#ResetFirmwarePreconditionShape",
+        "argBindings": {
+          "device_id": {
+            "predicate": "http://example.org/ontology-over-mcp/manufacturing#targetDevice",
+            "nodeKind": "iri"
+          },
+          "target_torque_nm": {
+            "predicate": "http://example.org/ontology-over-mcp/manufacturing#targetTorqueNm",
+            "nodeKind": "literal",
+            "datatype": "http://www.w3.org/2001/XMLSchema#decimal"
+          }
+        }
+      }
+    }
+  },
+  "extensions": {
+    "kg": {
+      "register_tools": true,
+      "auto_pull_on_gate": true,
+      "connectors": [
+        {
+          "type": "rdf_file",
+          "source_id": "cmdb:plant-assets",
+          "path": "./manufacturing_curated_cmdb.ttl",
+          "trust_tier": "curated_kg",
+          "allowed_gate_predicates": [
+            "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+            "http://example.org/ontology-over-mcp/manufacturing#locatedAtStation"
+          ],
+          "cache_ttl_seconds": 300
+        },
+        {
+          "type": "property_graph_json",
+          "source_id": "graphrag:maintenance-manuals",
+          "path": "./manufacturing_llm_extracted_kg.json",
+          "trust_tier": "extracted_kg",
+          "cache_ttl_seconds": 300,
+          "alignment": {
+            "default_namespace": "http://example.org/ontology-over-mcp/manufacturing#",
+            "class_map": {
+              "Controller": "ServoTighteningController",
+              "SafetyLock": "ActiveSafetyLock",
+              "MaintenanceDocument": "MaintenanceDocument"
+            },
+            "relation_map": {
+              "LOCKS_EQUIPMENT": "locksEquipment",
+              "RELATED_DOCUMENT": "relatedDocument"
+            },
+            "property_map": {
+              "maintenance_note": "maintenanceNote",
+              "known_failure_mode": "knownFailureMode",
+              "operating_state": "operatingState"
+            },
+            "entity_aliases": {
+              "TC402": "TC-402",
+              "TC403": "TC-403"
+            },
+            "canonical_patterns": [
+              ["^TC(\\d+)$", "TC-\\1"]
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

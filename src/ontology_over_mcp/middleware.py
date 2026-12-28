@@ -158,6 +158,7 @@ class OntologyOverMCPMiddleware(Middleware):
         audit_redact_keys: set[str] | frozenset[str] | None = None,
         audit_include_args: bool = True,
         audit_hash_session_id: bool = False,
+        extensions: list[Any] | None = None,
     ) -> None:
         super().__init__()
         if default_fact_ttl_seconds is not None and default_fact_ttl_seconds <= 0:
@@ -189,24 +190,28 @@ class OntologyOverMCPMiddleware(Middleware):
         self._audit_file_lock = asyncio.Lock()
         # Cache of parsed (owl_graph, shacl_graph) keyed by (uri, verified_digest)
         self._parsed_tbox_cache: dict[tuple[str, str], tuple[Graph, Graph]] = {}
+        self.extensions: list[Any] = list(extensions or [])
+
+    def register_extension(self, extension: Any) -> None:
+        """Attach an `OntologyExtension` instance to participate in optional gate enrichment."""
+        if any(getattr(e, "name", None) == getattr(extension, "name", None) for e in self.extensions):
+            raise ValueError(f"Extension {getattr(extension, 'name', extension)!r} is already registered.")
+        self.extensions.append(extension)
 
     @property
     def sessions(self) -> dict[tuple[str, str], EphemeralSessionState]:
         """Backward-compatible inspection view keyed by `(origin_id, session_id)`."""
         return self.store.snapshot_legacy_sessions()
 
-    def resolve_workflow_key(self, context: MiddlewareContext) -> WorkflowKey:
-        """
-        Resolve `(origin_id, principal_id, workflow_id)` across:
-        1. HMAC-signed stateless workflow receipts (`_meta` or HTTP header)
-        2. Explicit stateless workflow IDs (`_meta['io.github.hurrybill.ontology/workflowId']`
-           or `X-Ontology-Workflow-Id` HTTP header)
-        3. Legacy FastMCP connection `session_id`
-        """
-        fastmcp_ctx = getattr(context, "fastmcp_context", None)
+    def resolve_workflow_key_from_fastmcp_ctx(
+        self,
+        fastmcp_ctx: Any,
+        context: MiddlewareContext | None = None,
+    ) -> WorkflowKey:
+        """Resolve `(origin_id, principal_id, workflow_id)` directly from a FastMCP `Context`."""
         principal = (
             self.principal_resolver(context)
-            if self.principal_resolver is not None
+            if (self.principal_resolver is not None and context is not None)
             else _extract_principal_safe(fastmcp_ctx)
         )
         req_meta = _extract_request_meta(fastmcp_ctx)
@@ -240,6 +245,17 @@ class OntologyOverMCPMiddleware(Middleware):
         if not sid:
             raise ToolError("A session or workflow identifier is required for ontology checks.")
         return (self.origin_id, principal, str(sid))
+
+    def resolve_workflow_key(self, context: MiddlewareContext) -> WorkflowKey:
+        """
+        Resolve `(origin_id, principal_id, workflow_id)` across:
+        1. HMAC-signed stateless workflow receipts (`_meta` or HTTP header)
+        2. Explicit stateless workflow IDs (`_meta['io.github.hurrybill.ontology/workflowId']`
+           or `X-Ontology-Workflow-Id` HTTP header)
+        3. Legacy FastMCP connection `session_id`
+        """
+        fastmcp_ctx = getattr(context, "fastmcp_context", None)
+        return self.resolve_workflow_key_from_fastmcp_ctx(fastmcp_ctx, context=context)
 
     def get_session(self, context: MiddlewareContext) -> EphemeralSessionState:
         """Synchronous helper retained for compatibility with InMemoryWorkflowStore callers."""
@@ -385,7 +401,7 @@ class OntologyOverMCPMiddleware(Middleware):
         session.hydrated_ontologies.add(uri)
         return not already_recorded
 
-    async def _ensure_ontology_loaded_async(self, session: EphemeralSessionState, uri: str) -> None:
+    async def ensure_ontology_loaded_async(self, session: EphemeralSessionState, uri: str) -> None:
         newly_loaded = await asyncio.to_thread(self.ensure_ontology_loaded, session, uri)
         if newly_loaded:
             await self._record_audit_async(
@@ -396,6 +412,46 @@ class OntologyOverMCPMiddleware(Middleware):
                     "digest": session.loaded_ontologies[uri],
                 },
             )
+
+    async def _ensure_ontology_loaded_async(self, session: EphemeralSessionState, uri: str) -> None:
+        await self.ensure_ontology_loaded_async(session, uri)
+
+    async def build_gate_abox_async(
+        self,
+        session: EphemeralSessionState,
+        tool_name: str,
+        args: dict[str, Any],
+        contract: ToolSemanticContract,
+    ) -> Graph:
+        """
+        Return the ABox graph for precondition evaluation: `session.abox` plus any
+        ephemeral triples contributed by attached extensions (never mutating `session.abox`).
+        """
+        if not self.extensions:
+            return session.abox
+
+        supplemental: list[tuple[Any, Any, Any]] = []
+        for ext in self.extensions:
+            contributed = await ext.contribute_gate_triples(
+                session=session,
+                tool_name=tool_name,
+                args=args,
+                contract=contract,
+            )
+            if contributed:
+                supplemental.extend(contributed)
+
+        if not supplemental:
+            return session.abox
+
+        gate_graph = Graph()
+        for prefix, ns in session.abox.namespaces():
+            gate_graph.bind(prefix, ns)
+        for triple in session.abox:
+            gate_graph.add(triple)
+        for triple in supplemental:
+            gate_graph.add(triple)
+        return gate_graph
 
     async def on_list_tools(self, context: MiddlewareContext, call_next: Any) -> Any:
         """
@@ -436,7 +492,7 @@ class OntologyOverMCPMiddleware(Middleware):
                 session = await self.store.get_or_create(wf_key)
                 skill_text = self._extract_resource_text(result)
                 for onto_uri in parse_skill_ontology_imports(skill_text):
-                    await self._ensure_ontology_loaded_async(session, onto_uri)
+                    await self.ensure_ontology_loaded_async(session, onto_uri)
                 await self.store.save(wf_key, session)
 
         return result
@@ -465,7 +521,7 @@ class OntologyOverMCPMiddleware(Middleware):
 
             try:
                 for onto_uri in contract.required_ontologies:
-                    await self._ensure_ontology_loaded_async(session, onto_uri)
+                    await self.ensure_ontology_loaded_async(session, onto_uri)
             except OntologyIntegrityError as exc:
                 await self._record_audit_async(
                     session,
@@ -491,10 +547,16 @@ class OntologyOverMCPMiddleware(Middleware):
                 raise ToolError(f"Ontology limit exceeded: {exc}") from exc
 
             try:
+                gate_abox = await self.build_gate_abox_async(
+                    session=session,
+                    tool_name=tool_name,
+                    args=args,
+                    contract=contract,
+                )
                 report = await self.reasoner.validate_invocation_async(
                     contract=contract,
                     args=args,
-                    session_abox=session.abox,
+                    session_abox=gate_abox,
                     owl_tbox=session.owl_tbox,
                     shacl_tbox=session.shacl_tbox,
                 )

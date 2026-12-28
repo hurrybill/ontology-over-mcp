@@ -1,0 +1,59 @@
+{
+  "nodes": [
+    {
+      "id": "TC402",
+      "labels": ["Controller", "TighteningTool"],
+      "properties": {
+        "maintenance_note": "2024 年前批次伺服控制器刷写固件前须先静置放电 5 分钟，并建议将校准扭矩控制在 95 N·m 以内。",
+        "known_failure_mode": "EEPROM 写保护偶发超时（参考历史工单 INC-2025-118）",
+        "operating_state": "STOPPED",
+        "confidence": 0.88,
+        "evidence": "maintenance_manual_v3.md#section-4.2"
+      }
+    },
+    {
+      "id": "LOTO-STALE-99",
+      "labels": ["SafetyLock"],
+      "properties": {
+        "status": "ACTIVE",
+        "confidence": 0.65,
+        "evidence": "old_ticket_2025_08.md#L12"
+      }
+    },
+    {
+      "id": "TC403",
+      "labels": ["Controller"],
+      "properties": {
+        "maintenance_note": "高速在线节拍工位，严禁在生产班次期间直接下发固件复位。",
+        "operating_state": "STOPPED",
+        "confidence": 0.60,
+        "evidence": "hallucinated_shift_summary.md#L4"
+      }
+    },
+    {
+      "id": "DOC-SOP-402",
+      "labels": ["MaintenanceDocument"],
+      "properties": {
+        "maintenance_note": "控制器固件刷写标准作业指导书 V3.2",
+        "confidence": 0.95,
+        "evidence": "doc_registry#DOC-SOP-402"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "source": "LOTO-STALE-99",
+      "type": "LOCKS_EQUIPMENT",
+      "target": "TC402",
+      "confidence": 0.65,
+      "evidence": "old_ticket_2025_08.md#L12"
+    },
+    {
+      "source": "TC402",
+      "type": "RELATED_DOCUMENT",
+      "target": "DOC-SOP-402",
+      "confidence": 0.92,
+      "evidence": "graphrag_manual_index#edge-402"
+    }
+  ]
+}

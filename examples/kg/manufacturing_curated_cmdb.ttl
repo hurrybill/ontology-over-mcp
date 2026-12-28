@@ -1,0 +1,27 @@
+@prefix ent:  <urn:mcp:session:entity:> .
+@prefix mfg:  <http://example.org/ontology-over-mcp/manufacturing#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# Audited Enterprise CMDB Topology (Curated Knowledge Graph)
+# Note: Only explicitly whitelisted structural predicates (rdf:type, mfg:locatedAtStation)
+# are permitted into strict SHACL gating. Even if CMDB stores a cached `mfg:operatingState`,
+# it is NOT whitelisted for gating and cannot bypass live MES state verification.
+
+ent:WS-10A
+    a mfg:Workstation ;
+    rdfs:label "前副车架总装拧紧工位" .
+
+ent:TC-402
+    a mfg:ServoTighteningController ;
+    mfg:locatedAtStation ent:WS-10A ;
+    mfg:operatingState "STOPPED"^^xsd:string ;
+    mfg:vendorModel "Bosch-Nexo-2023"^^xsd:string ;
+    rdfs:label "2号伺服拧紧控制器" .
+
+ent:TC-403
+    a mfg:ServoTighteningController ;
+    mfg:locatedAtStation ent:WS-10A ;
+    mfg:operatingState "STOPPED"^^xsd:string ;
+    mfg:vendorModel "Bosch-Nexo-2025"^^xsd:string ;
+    rdfs:label "3号伺服拧紧控制器（CMDB快照滞后，实态为RUNNING）" .

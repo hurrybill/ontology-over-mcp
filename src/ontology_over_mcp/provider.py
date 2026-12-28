@@ -89,6 +89,7 @@ class OntologyProvider:
             audit_hash_session_id=audit_hash_session_id,
         )
         self.mcp.add_middleware(self.middleware)
+        self._extensions: dict[str, Any] = {}
         self._advertise_capabilities()
 
         # Expose standard catalog resource view for hosts without custom JSON-RPC method extensions
@@ -100,16 +101,55 @@ class OntologyProvider:
         def _serve_catalog_index() -> str:
             return json.dumps(self.list_ontologies_payload(), ensure_ascii=False, indent=2)
 
-    def _advertise_capabilities(self) -> None:
-        ext_caps = self.capabilities()["extensions"][EXTENSION_ID]
+    def _advertise_capability_entry(self, key: str, payload: dict[str, Any]) -> None:
         current = getattr(self.mcp, "experimental_capabilities", None)
         if isinstance(current, dict):
-            current[EXTENSION_ID] = ext_caps
+            current[key] = payload
         elif current is None and hasattr(self.mcp, "experimental_capabilities"):
             try:
-                self.mcp.experimental_capabilities = {EXTENSION_ID: ext_caps}
+                self.mcp.experimental_capabilities = {key: payload}
             except Exception:
                 pass
+
+    def _advertise_capabilities(self) -> None:
+        ext_caps = self.capabilities()["extensions"][EXTENSION_ID]
+        self._advertise_capability_entry(EXTENSION_ID, ext_caps)
+
+    def use(self, extension: Any) -> OntologyProvider:
+        """
+        Attach a pluggable `OntologyExtension` component to this provider.
+
+        Registers the extension with middleware, merges its capability metadata into
+        FastMCP `experimental_capabilities`, and invokes `extension.on_attach(self)`.
+        """
+        from .extension import OntologyExtension
+
+        if not isinstance(extension, OntologyExtension):
+            raise TypeError(f"Expected an OntologyExtension instance, got {type(extension).__name__}")
+        ext_name = extension.name.strip()
+        if not ext_name:
+            raise ValueError(f"Extension {extension!r} must define a non-empty `name`.")
+        if ext_name in self._extensions:
+            raise ValueError(f"Extension {ext_name!r} is already attached to this OntologyProvider.")
+
+        self.middleware.register_extension(extension)
+        self._extensions[ext_name] = extension
+
+        caps = extension.capabilities()
+        if caps and extension.extension_id:
+            self._advertise_capability_entry(extension.extension_id, caps)
+
+        extension.on_attach(self)
+        return self
+
+    def get_extension(self, name: str) -> Any | None:
+        return self._extensions.get(name)
+
+    def list_extensions(self) -> list[str]:
+        return sorted(self._extensions.keys())
+
+    def list_ontology_uris(self) -> list[str]:
+        return list(self._entries.keys())
 
     def _fetch_local_ontology(self, uri: str) -> tuple[OntologyEntry, dict[str, bytes]]:
         if uri not in self._entries or uri not in self._raw_store:

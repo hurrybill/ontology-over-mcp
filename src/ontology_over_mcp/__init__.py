@@ -21,6 +21,7 @@ from .contracts import (
     RetractionRule,
     ToolSemanticContract,
 )
+from .extension import ENTRYPOINT_GROUP, ExtensionRegistry, OntologyExtension
 from .lifter import DeclarativeJSONLifter
 from .protocol import (
     CONTRACT_META_KEY,
@@ -61,6 +62,9 @@ __version__ = PACKAGE_VERSION
 
 __all__ = [
     "__version__",
+    "ENTRYPOINT_GROUP",
+    "OntologyExtension",
+    "ExtensionRegistry",
     "EXTENSION_ID",
     "CONTRACT_META_KEY",
     "WORKFLOW_ID_META_KEY",

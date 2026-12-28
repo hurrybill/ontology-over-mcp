@@ -39,9 +39,15 @@ Issues = "https://github.com/hurrybill/ontology-over-mcp/issues"
 [project.scripts]
 onto-mcp-proxy = "ontology_over_mcp.cli:main"
 
+[project.entry-points."ontology_over_mcp.extensions"]
+kg = "ontology_over_mcp.extensions.kg:KnowledgeGraphExtension"
+
 [project.optional-dependencies]
 redis = [
   "redis>=5.0.0",
+]
+neo4j = [
+  "neo4j>=5.0.0",
 ]
 dev = [
   "pytest>=8.0.0",

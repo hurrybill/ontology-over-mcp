@@ -1,0 +1,47 @@
+============================================================================
+Part A: 原生 SDK 插件式挂载 (`onto.use(KnowledgeGraphExtension(...))`)
+============================================================================
+[1] 协商能力已广播扩展: io.github.hurrybill/ontology-kg
+    已注册原语工具: ['onto_describe_schema', 'onto_query_instances', 'onto_explain_entity', 'onto_plan_goal']
+
+[2] onto_describe_schema: 类数量=10, 关系=['mfg:locatedAtStation', 'mfg:targetDevice', 'mfg:locksEquipment', 'mfg:hasActiveLock']
+
+[3] onto_query_instances(HighVoltageActuator @ WS-10A): 命中 2 台 -> ['TC-402', 'TC-403']
+
+[4] onto_explain_entity('TC402') -> 归一化实体: TC-402
+    推断类型: ['mfg:HighVoltageActuator', 'mfg:ProductionEquipment', 'mfg:ServoTighteningController']
+    Curated CMDB 事实数: 5 (其中 gate_eligible=2)
+    LLM-KG 辅助提示/断言数: 6 (全部 gate_eligible=False)
+
+[5] onto_plan_goal(reset_controller_firmware, TC-402, 185.0):
+    ready_to_execute: False
+    推荐前置动作序列: ['inspect_station_assets', 'acquire_loto_lock']
+    参数包络修正建议: [{'path': 'mfg:targetTorqueNm', 'min_inclusive': '20.0', 'max_inclusive': '120.0', 'message': '[量纲包络违约] 参数 target_torque_nm 超出安全包络 [20.0, 120.0] N·m。'}]
+    LLM-KG 运维风险提示: ['mfg:relatedDocument: DOC-SOP-402 (conf=0.92)', 'mfg:maintenanceNote: 2024 年前批次伺服控制器刷写固件前须先静置放电 5 分钟，并建议将校准扭矩控制在 95 N·m 以内。 (conf=0.88)', 'mfg:knownFailureMode: EEPROM 写保护偶发超时（参考历史工单 INC-2025-118） (conf=0.88)']
+    被门禁显式忽略的不可信安全断言: ['TC-402 mfg:operatingState STOPPED (src=graphrag:maintenance-manuals)', 'LOTO-STALE-99 mfg:locksEquipment TC-402 (src=graphrag:maintenance-manuals)']
+
+[6] 防投毒验证：尝试无视计划直接调用 reset_controller_firmware('TC-402', 85.0):
+    严格门禁成功拦截（未被外部 KG 投毒）:
+    [本体 over MCP 门禁拦截 | 源服务端: demo-plant-mes-01] 工具 `reset_controller_firmware` 未执行（共检出 2 项契约违约）：
+
+[7] 按本体规划序列执行: inspect_station_assets -> acquire_loto_lock -> reset_controller_firmware
+    一次通过执行成功: {"device_id": "TC-402", "applied_torque_nm": 85.0, "firmware_status": "FLASH_COMPLETED"}
+
+[8] 实态冲突保护：对实时运行中的 TC-403 尝试刷写固件（外部两套图谱均误报 STOPPED）:
+    成功拦截实态冲突（实时权威态压倒外部图谱快照）:
+    [本体 over MCP 门禁拦截 | 源服务端: demo-plant-mes-01] 工具 `reset_controller_firmware` 未执行（共检出 1 项契约违约）：
+
+============================================================================
+Part B: 零侵入代理声明式挂载 (`examples/kg/mes_kg_proxy_config.json`)
+============================================================================
+[1] 离线配置校验通过: {"kg": {"status": "valid", "registerTools": true, "autoPullOnGate": true, "connectors": ["cmdb:plant-assets", "graphrag:maintenance-manuals"]}}
+[2] 代理合并暴露工具清单: ['acquire_loto_lock', 'inspect_station_assets', 'onto_describe_schema', 'onto_explain_entity', 'onto_plan_goal', 'onto_query_instances', 'reset_controller_firmware']
+[3] 零侵入代理上的目标反推计划: ['inspect_station_assets', 'acquire_loto_lock']
+
+============================================================================
+Part C: 结构化 SQLite 数据库实时实例映射 (`StructuredSQLiteMapper`)
+============================================================================
+[1] SQLite 权威表已自动映射类型与停机态，剩余缺失前置步骤: ['acquire_loto_lock']
+[2] 补齐 LOTO 锁后一次执行成功: {"device_id": "TC-508", "applied_torque_nm": 90.0, "firmware_status": "FLASH_COMPLETED"}
+
+ALL KG EXTENSION DEMOS PASSED.
