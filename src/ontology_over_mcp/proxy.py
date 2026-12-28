@@ -118,7 +118,7 @@ class UpstreamConfig:
 
 @dataclass(frozen=True)
 class SidecarOntologySpec:
-    """External pure-TBox `.ttl` file mounted onto the transparent proxy."""
+    """External pure-TBox `.ttl` file (plus optional companion bundle files) mounted onto the proxy."""
 
     uri: str
     path: pathlib.Path
@@ -126,6 +126,8 @@ class SidecarOntologySpec:
     description: str
     name: str | None = None
     version: str = "1.0.0"
+    expected_digest: str | None = None
+    extra_files: tuple[tuple[str, pathlib.Path, str | None], ...] = ()  # (uri, path, expected_digest)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], base_dir: pathlib.Path) -> SidecarOntologySpec:
@@ -134,6 +136,33 @@ class SidecarOntologySpec:
             raise ValueError(f"Ontology URI must start with 'ontology://', got {uri!r}")
         raw_path = pathlib.Path(str(data["path"]))
         resolved = raw_path if raw_path.is_absolute() else (base_dir / raw_path).resolve()
+        raw_digest = data.get("sha256") or data.get("digest")
+        expected_digest = str(raw_digest).strip() if raw_digest else None
+
+        extra_parsed: list[tuple[str, pathlib.Path, str | None]] = []
+        raw_extras = data.get("extra_files") or []
+        if isinstance(raw_extras, list):
+            for item in raw_extras:
+                if not isinstance(item, dict):
+                    raise ValueError("Each item in ontology 'extra_files' must be an object.")
+                e_uri = str(item["uri"]).strip()
+                if not e_uri.startswith("ontology://"):
+                    raise ValueError(f"Extra ontology file URI must start with 'ontology://', got {e_uri!r}")
+                e_raw = pathlib.Path(str(item["path"]))
+                e_path = e_raw if e_raw.is_absolute() else (base_dir / e_raw).resolve()
+                e_dig = item.get("sha256") or item.get("digest")
+                extra_parsed.append((e_uri, e_path, str(e_dig).strip() if e_dig else None))
+        elif isinstance(raw_extras, dict):
+            for e_uri, e_path_str in raw_extras.items():
+                clean_uri = str(e_uri).strip()
+                if not clean_uri.startswith("ontology://"):
+                    raise ValueError(
+                        f"Extra ontology file URI must start with 'ontology://', got {clean_uri!r}"
+                    )
+                e_raw = pathlib.Path(str(e_path_str))
+                e_path = e_raw if e_raw.is_absolute() else (base_dir / e_raw).resolve()
+                extra_parsed.append((clean_uri, e_path, None))
+
         return cls(
             uri=uri,
             path=resolved,
@@ -141,6 +170,8 @@ class SidecarOntologySpec:
             description=str(data.get("description", "Sidecar TBox ontology")),
             name=data.get("name"),
             version=str(data.get("version", "1.0.0")),
+            expected_digest=expected_digest,
+            extra_files=tuple(extra_parsed),
         )
 
 
@@ -161,6 +192,88 @@ class SidecarSkillSpec:
         raw_path = pathlib.Path(str(data["path"]))
         resolved = raw_path if raw_path.is_absolute() else (base_dir / raw_path).resolve()
         return cls(uri=uri, path=resolved)
+
+
+@dataclass(frozen=True)
+class ProxyRuntimeConfig:
+    """Optional runtime storage, reasoning isolation, localization, and security settings."""
+
+    store_type: str = "memory"  # "memory" | "sqlite" | "redis"
+    sqlite_path: pathlib.Path | None = None
+    redis_url: str | None = None
+    session_ttl_seconds: float | None = 1800.0
+    max_sessions: int = 1024
+    max_audit_entries: int = 500
+    default_fact_ttl_seconds: float | None = None
+    reasoner_mode: str = "thread"  # "thread" | "process" | "inline"
+    max_inferred_triples: int = 50_000
+    max_timeout_ms: int = 2_000
+    locale: str = "zh"  # "zh" | "en"
+    receipt_secret: str | None = None
+    require_signed_receipt: bool = False
+    audit_include_args: bool = True
+    audit_hash_session_id: bool = False
+    audit_redact_keys: tuple[str, ...] | None = None
+
+    @classmethod
+    def from_dict(
+        cls,
+        data: dict[str, Any],
+        base_dir: pathlib.Path,
+        env_map: dict[str, str] | None = None,
+    ) -> ProxyRuntimeConfig:
+        store_type = str(data.get("store_type", "memory")).strip().lower()
+        if store_type not in ("memory", "sqlite", "redis"):
+            raise ValueError(f"runtime.store_type must be 'memory', 'sqlite', or 'redis', got {store_type!r}")
+
+        sqlite_raw = data.get("sqlite_path")
+        sqlite_path: pathlib.Path | None = None
+        if sqlite_raw:
+            expanded = expand_env_placeholders(str(sqlite_raw), env_map)
+            p = pathlib.Path(expanded)
+            sqlite_path = p if p.is_absolute() else (base_dir / p).resolve()
+
+        redis_raw = data.get("redis_url")
+        redis_url = expand_env_placeholders(str(redis_raw), env_map) if redis_raw else None
+
+        reasoner_mode = str(data.get("reasoner_mode", "thread")).strip().lower()
+        if reasoner_mode not in ("thread", "process", "inline"):
+            raise ValueError(
+                f"runtime.reasoner_mode must be 'thread', 'process', or 'inline', got {reasoner_mode!r}"
+            )
+
+        locale = str(data.get("locale", "zh")).strip().lower()
+        if locale not in ("zh", "en"):
+            raise ValueError(f"runtime.locale must be 'zh' or 'en', got {locale!r}")
+
+        raw_secret = data.get("receipt_secret")
+        receipt_secret = expand_env_placeholders(str(raw_secret), env_map) if raw_secret else None
+        if receipt_secret == "":
+            receipt_secret = None
+
+        raw_redact = data.get("audit_redact_keys")
+        redact_keys = tuple(str(x) for x in raw_redact) if isinstance(raw_redact, list) else None
+
+        raw_session_ttl = data.get("session_ttl_seconds", 1800.0)
+        raw_fact_ttl = data.get("default_fact_ttl_seconds")
+        return cls(
+            store_type=store_type,
+            sqlite_path=sqlite_path,
+            redis_url=redis_url,
+            session_ttl_seconds=float(raw_session_ttl) if raw_session_ttl is not None else None,
+            max_sessions=int(data.get("max_sessions", 1024)),
+            max_audit_entries=int(data.get("max_audit_entries", 500)),
+            default_fact_ttl_seconds=float(raw_fact_ttl) if raw_fact_ttl is not None else None,
+            reasoner_mode=reasoner_mode,
+            max_inferred_triples=int(data.get("max_inferred_triples", 50_000)),
+            max_timeout_ms=int(data.get("max_timeout_ms", 2_000)),
+            locale=locale,
+            receipt_secret=receipt_secret,
+            require_signed_receipt=bool(data.get("require_signed_receipt", False)),
+            audit_include_args=bool(data.get("audit_include_args", True)),
+            audit_hash_session_id=bool(data.get("audit_hash_session_id", False)),
+            audit_redact_keys=redact_keys,
+        )
 
 
 @dataclass
@@ -202,6 +315,7 @@ class OntologyProxyConfig:
     ontologies: list[SidecarOntologySpec] = field(default_factory=list)
     skills: list[SidecarSkillSpec] = field(default_factory=list)
     tool_contracts: dict[str, ToolSemanticContract] = field(default_factory=dict)
+    runtime: ProxyRuntimeConfig = field(default_factory=ProxyRuntimeConfig)
     source_path: pathlib.Path | None = None
 
     @classmethod
@@ -249,6 +363,11 @@ class OntologyProxyConfig:
                 str(tool_name), c_dict
             )
 
+        raw_runtime = data.get("runtime") or {}
+        if not isinstance(raw_runtime, dict):
+            raise ValueError("'runtime' must be a JSON object.")
+        runtime = ProxyRuntimeConfig.from_dict(raw_runtime, base_dir=anchor, env_map=env_map)
+
         return cls(
             proxy_name=proxy_name,
             origin_id=origin_id,
@@ -256,15 +375,18 @@ class OntologyProxyConfig:
             ontologies=ontologies,
             skills=skills,
             tool_contracts=contracts,
+            runtime=runtime,
             source_path=source_path,
         )
 
     def validate_offline(self) -> ProxyValidationSummary:
         """
-        Perform deterministic offline verification of sidecar files, SHA-256 digests,
+        Perform deterministic offline verification of sidecar files, pinned SHA-256 digests,
         SEP normative size/count quotas, skill->ontology references, tool->ontology
         references, and optional rdflib Turtle/SHACL parsing when rdflib is installed.
         """
+        from .protocol import verify_pinned_digest
+
         if not self.ontologies:
             raise ValueError("Proxy config must declare at least one sidecar TBox ontology in 'ontologies'.")
 
@@ -279,14 +401,33 @@ class OntologyProxyConfig:
                 raise FileNotFoundError(f"Sidecar TBox file not found for {spec.uri}: {spec.path}")
 
             raw_bytes = spec.path.read_bytes()
+            if spec.expected_digest:
+                verify_pinned_digest(raw_bytes, spec.expected_digest, uri=spec.uri)
             text = raw_bytes.decode("utf-8")
             raw_tbox_texts[spec.uri] = text
 
+            digest_items: list[ResourceDigestEntry] = [
+                ResourceDigestEntry.from_bytes(
+                    uri=spec.uri, raw_bytes=raw_bytes, mime_type="text/turtle"
+                )
+            ]
+            for extra_uri, extra_path, extra_digest in spec.extra_files:
+                if not extra_path.is_file():
+                    raise FileNotFoundError(
+                        f"Sidecar ontology bundle file not found for {extra_uri}: {extra_path}"
+                    )
+                e_bytes = extra_path.read_bytes()
+                if extra_digest:
+                    verify_pinned_digest(e_bytes, extra_digest, uri=extra_uri)
+                mime = "application/ld+json" if extra_uri.endswith(".jsonld") else "text/turtle"
+                digest_items.append(
+                    ResourceDigestEntry.from_bytes(uri=extra_uri, raw_bytes=e_bytes, mime_type=mime)
+                )
+                if mime == "text/turtle":
+                    raw_tbox_texts[extra_uri] = e_bytes.decode("utf-8")
+
             segments = spec.uri.rstrip("/").split("/")
             inferred_name = spec.name or (segments[-2] if len(segments) >= 2 else segments[-1])
-            digest_item = ResourceDigestEntry.from_bytes(
-                uri=spec.uri, raw_bytes=raw_bytes, mime_type="text/turtle"
-            )
             entry = OntologyEntry(
                 uri=spec.uri,
                 metadata=OntologyMetadata(
@@ -295,7 +436,7 @@ class OntologyProxyConfig:
                     description=spec.description,
                     version=spec.version,
                 ),
-                resources=[digest_item],
+                resources=digest_items,
             )
             entry.validate_limits()
             declared_uris.add(spec.uri)
@@ -365,23 +506,23 @@ class OntologyProxyConfig:
 def _instantiate_fastmcp_proxy(target: Any, name: str) -> Any:
     """Compatibility bridge supporting FastMCP 3/4 `create_proxy` and FastMCP 2 `FastMCP.as_proxy`."""
     try:
-        from fastmcp.server import create_proxy  # type: ignore
+        from fastmcp.server import create_proxy
 
         return create_proxy(target, name=name)
-    except ImportError:
-        from fastmcp import FastMCP  # type: ignore
+    except ImportError as exc:
+        from fastmcp import FastMCP
 
         if hasattr(FastMCP, "as_proxy"):
             return FastMCP.as_proxy(target, name=name)
         raise RuntimeError(
             "Installed FastMCP version supports neither `fastmcp.server.create_proxy` nor `FastMCP.as_proxy`."
-        )
+        ) from exc
 
 
 def _build_upstream_transport(upstream: UpstreamConfig) -> Any:
     """Construct the FastMCP client transport for `stdio` or `http` upstream servers."""
     if upstream.transport_type == "stdio":
-        from fastmcp.client.transports import StdioTransport  # type: ignore
+        from fastmcp.client.transports import StdioTransport
 
         return StdioTransport(
             command=str(upstream.command),
@@ -392,7 +533,7 @@ def _build_upstream_transport(upstream: UpstreamConfig) -> Any:
 
     if upstream.headers:
         try:
-            from fastmcp.client.transports import StreamableHttpTransport  # type: ignore
+            from fastmcp.client.transports import StreamableHttpTransport
 
             return StreamableHttpTransport(url=str(upstream.url), headers=upstream.headers)
         except ImportError:
@@ -400,10 +541,62 @@ def _build_upstream_transport(upstream: UpstreamConfig) -> Any:
     return str(upstream.url)
 
 
+def _build_workflow_store(
+    runtime: ProxyRuntimeConfig,
+    sqlite_path_override: str | pathlib.Path | None = None,
+    session_ttl_override: float | None = None,
+) -> Any:
+    from .store import InMemoryWorkflowStore, RedisWorkflowStore, SQLiteWorkflowStore
+
+    effective_ttl = (
+        session_ttl_override if session_ttl_override is not None else runtime.session_ttl_seconds
+    )
+    if sqlite_path_override is not None:
+        return SQLiteWorkflowStore(
+            db_path=sqlite_path_override,
+            session_ttl_seconds=effective_ttl,
+            max_sessions=runtime.max_sessions,
+            max_audit_entries=runtime.max_audit_entries,
+        )
+    if runtime.store_type == "sqlite":
+        if runtime.sqlite_path is None:
+            raise ValueError("runtime.store_type='sqlite' requires 'runtime.sqlite_path'.")
+        return SQLiteWorkflowStore(
+            db_path=runtime.sqlite_path,
+            session_ttl_seconds=effective_ttl,
+            max_sessions=runtime.max_sessions,
+            max_audit_entries=runtime.max_audit_entries,
+        )
+    if runtime.store_type == "redis":
+        if not runtime.redis_url:
+            raise ValueError("runtime.store_type='redis' requires 'runtime.redis_url'.")
+        return RedisWorkflowStore(
+            redis_url=runtime.redis_url,
+            session_ttl_seconds=effective_ttl,
+            max_sessions=runtime.max_sessions,
+            max_audit_entries=runtime.max_audit_entries,
+        )
+    return InMemoryWorkflowStore(
+        session_ttl_seconds=effective_ttl,
+        max_sessions=runtime.max_sessions,
+        max_audit_entries=runtime.max_audit_entries,
+    )
+
+
 def build_proxy_server(
     config: OntologyProxyConfig,
     audit_log_path: str | pathlib.Path | None = None,
     upstream_override: Any = None,
+    store: Any = None,
+    state_db_path: str | pathlib.Path | None = None,
+    session_ttl_seconds: float | None = None,
+    default_fact_ttl_seconds: float | None = None,
+    reasoner_mode: str | None = None,
+    locale: str | None = None,
+    audit_include_args: bool | None = None,
+    audit_hash_session_id: bool | None = None,
+    receipt_secret: str | None = None,
+    require_signed_receipt: bool | None = None,
 ) -> tuple[Any, Any]:
     """
     Create a live transparent FastMCP proxy server wrapping `config.upstream`
@@ -413,6 +606,23 @@ def build_proxy_server(
     """
     config.validate_offline()
     from .provider import OntologyProvider
+    from .reasoner import DualCoreTBoxReasoner
+    from .store import WorkflowReceiptCodec
+
+    rt = config.runtime
+    resolved_store = store or _build_workflow_store(
+        rt,
+        sqlite_path_override=state_db_path,
+        session_ttl_override=session_ttl_seconds,
+    )
+    resolved_reasoner = DualCoreTBoxReasoner(
+        max_inferred_triples=rt.max_inferred_triples,
+        max_timeout_ms=rt.max_timeout_ms,
+        execution_mode=reasoner_mode or rt.reasoner_mode,
+        locale=locale or rt.locale,
+    )
+    eff_secret = receipt_secret if receipt_secret is not None else rt.receipt_secret
+    codec = WorkflowReceiptCodec(eff_secret) if eff_secret else None
 
     target = upstream_override if upstream_override is not None else _build_upstream_transport(config.upstream)
     proxy_mcp = _instantiate_fastmcp_proxy(target, name=config.proxy_name)
@@ -421,16 +631,48 @@ def build_proxy_server(
         proxy_mcp,
         origin_id=config.origin_id,
         audit_log_path=audit_log_path,
+        store=resolved_store,
+        reasoner=resolved_reasoner,
+        default_fact_ttl_seconds=(
+            default_fact_ttl_seconds
+            if default_fact_ttl_seconds is not None
+            else rt.default_fact_ttl_seconds
+        ),
+        receipt_codec=codec,
+        require_signed_receipt=(
+            require_signed_receipt
+            if require_signed_receipt is not None
+            else rt.require_signed_receipt
+        ),
+        audit_redact_keys=frozenset(rt.audit_redact_keys) if rt.audit_redact_keys is not None else None,
+        audit_include_args=(
+            audit_include_args if audit_include_args is not None else rt.audit_include_args
+        ),
+        audit_hash_session_id=(
+            audit_hash_session_id
+            if audit_hash_session_id is not None
+            else rt.audit_hash_session_id
+        ),
     )
 
     for onto_spec in config.ontologies:
-        provider.register_tbox_file(
+        files: dict[str, str | bytes] = {onto_spec.uri: onto_spec.path.read_bytes()}
+        digests: dict[str, str] = {}
+        if onto_spec.expected_digest:
+            digests[onto_spec.uri] = onto_spec.expected_digest
+        for extra_uri, extra_path, extra_digest in onto_spec.extra_files:
+            files[extra_uri] = extra_path.read_bytes()
+            if extra_digest:
+                digests[extra_uri] = extra_digest
+
+        provider.register_tbox_bundle(
             uri=onto_spec.uri,
-            file_path=onto_spec.path,
+            files=files,
             ontology_iri=onto_spec.ontology_iri,
             description=onto_spec.description,
             name=onto_spec.name,
             version=onto_spec.version,
+            expected_digests=digests or None,
         )
 
     for skill_spec in config.skills:

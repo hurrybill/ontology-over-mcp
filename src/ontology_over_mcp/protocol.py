@@ -9,11 +9,19 @@ registries, and offline CLI linters can validate manifests without loading RDF e
 from __future__ import annotations
 
 import hashlib
+import hmac
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
+PACKAGE_VERSION = "0.3.0"
+
 EXTENSION_ID = "io.github.hurrybill/ontology"
 CONTRACT_META_KEY = "io.github.hurrybill.ontology/contract"
+WORKFLOW_ID_META_KEY = "io.github.hurrybill.ontology/workflowId"
+WORKFLOW_ID_HEADER = "x-ontology-workflow-id"
+RECEIPT_META_KEY = "io.github.hurrybill.ontology/receipt"
+RECEIPT_HEADER = "x-ontology-receipt"
 
 DEFAULT_TTL_MS = 300_000
 DEFAULT_CACHE_SCOPE = "public"
@@ -23,6 +31,9 @@ MAX_FILES_PER_ONTOLOGY = 64
 MAX_BYTES_PER_ONTOLOGY = 4 * 1024 * 1024  # 4 MiB
 MAX_INFERRED_TRIPLES = 50_000
 MAX_REASONING_TIMEOUT_MS = 250
+DEFAULT_REASONING_TIMEOUT_MS = 2_000
+
+_SHA256_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
 class OntologyIntegrityError(ValueError):
@@ -38,6 +49,21 @@ def compute_sha256_digest(raw_bytes: bytes) -> str:
     return f"sha256:{hashlib.sha256(raw_bytes).hexdigest()}"
 
 
+def verify_pinned_digest(raw_bytes: bytes, expected_digest: str, uri: str = "") -> None:
+    """Verify content bytes against a pinned `sha256:{64-hex}` digest using constant-time comparison."""
+    normalized = expected_digest.strip().lower()
+    if not _SHA256_DIGEST_RE.match(normalized):
+        raise OntologyIntegrityError(
+            f"Invalid expected SHA-256 digest format for {uri or 'resource'}: {expected_digest!r} "
+            "(expected 'sha256:<64-lowercase-hex>')."
+        )
+    actual_digest = compute_sha256_digest(raw_bytes)
+    if not hmac.compare_digest(actual_digest, normalized):
+        raise OntologyIntegrityError(
+            f"Digest mismatch for {uri or 'resource'}: expected {normalized}, got {actual_digest}."
+        )
+
+
 def verify_resource_bytes(raw_bytes: bytes, expected_digest: str, expected_size: int, uri: str = "") -> None:
     """Verify byte length and SHA-256 digest before parsing untrusted ontology content."""
     actual_size = len(raw_bytes)
@@ -45,11 +71,7 @@ def verify_resource_bytes(raw_bytes: bytes, expected_digest: str, expected_size:
         raise OntologyIntegrityError(
             f"Size mismatch for {uri or 'resource'}: expected {expected_size} bytes, got {actual_size} bytes."
         )
-    actual_digest = compute_sha256_digest(raw_bytes)
-    if actual_digest != expected_digest:
-        raise OntologyIntegrityError(
-            f"Digest mismatch for {uri or 'resource'}: expected {expected_digest}, got {actual_digest}."
-        )
+    verify_pinned_digest(raw_bytes, expected_digest, uri=uri)
 
 
 @dataclass(frozen=True)
@@ -159,6 +181,54 @@ def build_capabilities_declaration(
     }
 
 
+def _extract_frontmatter_lines(markdown_text: str) -> list[str] | None:
+    lines = markdown_text.lstrip().splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    fm_lines: list[str] = []
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return fm_lines
+        fm_lines.append(line)
+    return None
+
+
+def _parse_skill_imports_with_pyyaml(fm_text: str) -> list[str] | None:
+    try:
+        import yaml
+    except ImportError:
+        return None
+
+    parsed = yaml.safe_load(fm_text)
+    if not isinstance(parsed, dict):
+        return []
+
+    results: list[str] = []
+
+    def _add(val: Any) -> None:
+        if isinstance(val, str):
+            clean = val.strip()
+            if clean and clean not in results:
+                results.append(clean)
+        elif isinstance(val, list):
+            for item in val:
+                if isinstance(item, str):
+                    clean = item.strip()
+                    if clean and clean not in results:
+                        results.append(clean)
+
+    _add(parsed.get("ontologies"))
+    meta = parsed.get("metadata")
+    if isinstance(meta, dict):
+        ext = meta.get(EXTENSION_ID)
+        if isinstance(ext, dict):
+            _add(ext.get("imports"))
+    top_ext = parsed.get(EXTENSION_ID)
+    if isinstance(top_ext, dict):
+        _add(top_ext.get("imports"))
+    return results
+
+
 def parse_skill_ontology_imports(markdown_text: str) -> list[str]:
     """
     Extract linked `ontology://` URIs from a companion `SKILL.md` YAML frontmatter.
@@ -172,16 +242,17 @@ def parse_skill_ontology_imports(markdown_text: str) -> list[str]:
     2. Top-level shorthand:
        ontologies:
          - ontology://domain/pkg/tbox.ttl
+
+    Uses PyYAML when installed for full YAML spec compliance, and falls back to
+    a built-in zero-dependency line parser in minimal environments.
     """
-    lines = markdown_text.lstrip().splitlines()
-    if not lines or lines[0].strip() != "---":
+    fm_lines = _extract_frontmatter_lines(markdown_text)
+    if fm_lines is None:
         return []
 
-    fm_lines: list[str] = []
-    for line in lines[1:]:
-        if line.strip() == "---":
-            break
-        fm_lines.append(line)
+    pyyaml_res = _parse_skill_imports_with_pyyaml("\n".join(fm_lines))
+    if pyyaml_res is not None:
+        return pyyaml_res
 
     results: list[str] = []
     in_top_ontologies = False

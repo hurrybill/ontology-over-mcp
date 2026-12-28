@@ -290,13 +290,13 @@ metadata:
 
 ## 7. 当前原型的能力与局限
 
-Python 预览版覆盖以下子集。示例均使用模拟数据。
+Python 预览版覆盖以下子集，并配套单元/集成/无状态 HTTP 测试与本地基准脚本（示例业务数据均为模拟数据）：
 
-- [协议层](../src/ontology_over_mcp/protocol.py)构造清单和摘要。[提供器](../src/ontology_over_mcp/provider.py)用 `@onto.tool` 注册工具和普通资源。两个专用方法只提供 Python 载荷构造函数，没有注册为网络 RPC。
-- [编译器](../src/ontology_over_mcp/compiler.py)支持 YAML 与技能文件中的规则代码块。[映射器](../src/ontology_over_mcp/lifter.py)支持 `declarative-path-v1`，未实现 JSON-LD 映射。
-- [推理器](../src/ontology_over_mcp/reasoner.py)在 OWL 展开后检查总三元组数与耗时，不会中途打断推理或限制 SHACL 的总耗时。它检查显式或推导出的 `owl:Nothing`，并未覆盖所有可能的 OWL 不一致情形。
-- [中间件](../src/ontology_over_mcp/middleware.py)依赖稳定的会话标识。示例显式使用 FastMCP 的 `legacy` 连接模式。目前事实只增不减，进程内会话没有自动清理、过期和撤销机制。现代无状态请求之间的证据传递仍待解决。
-- 仅在受信任的本地配置和模拟服务中验证。日志可能包含原始参数与会话标识，请勿用真实密钥、个人数据或生产设备试验。
+- [协议层](../src/ontology_over_mcp/protocol.py)保持零第三方依赖并支持固定 SHA-256 摘要校验；[提供器](../src/ontology_over_mcp/provider.py)通过 `@onto.tool` 注册工具、支持多文件本体包（`register_tbox_bundle`）并自动写入 FastMCP `experimental_capabilities`。专用的 `ontologies/list` 与 `ontologies/get` 仍仅提供 Python 载荷构造函数，未注册为自定义网络 JSON-RPC 方法。
+- [编译器](../src/ontology_over_mcp/compiler.py)支持 YAML 与技能文件中的规则代码块，包含 `retracts` 事实撤销、`ttl_seconds` 事实过期、`cardinality` 覆盖策略与 `irreflexive` 公理；[映射器](../src/ontology_over_mcp/lifter.py)支持嵌套点路径 `declarative-path-v1`、单值属性默认覆盖更新、IRI 百分号编码与外部动态类命名空间防护，尚未实现 JSON-LD 映射。
+- [推理器](../src/ontology_over_mcp/reasoner.py)默认通过后台线程非阻塞执行，并支持 `process` 模式（独立 `spawn` 子进程）对 OWL 2 RL 与 SHACL 总耗时执行可中断的硬超时强杀；除 `owl:Nothing` 外还显式检测 `owl:disjointWith`、`owl:AllDisjointClasses` 与 `owl:IrreflexiveProperty` 冲突，并支持中英文诊断输出。
+- [存储层](../src/ontology_over_mcp/store.py)与[中间件](../src/ontology_over_mcp/middleware.py)提供按 `(origin, principal, workflow_id)` 隔离的并发锁、空闲会话 LRU/TTL 淘汰、逐事实 TTL 过期清理、SQLite WAL 持久化存储、可选 Redis 适配器以及 HMAC-SHA256 签名工作流凭据（`WorkflowReceiptCodec`），可支持无状态 Streamable HTTP 跨请求延续。
+- 审计日志支持异步非阻塞写入、常见敏感键自动脱敏及参数/会话 ID 脱敏选项。仍未提供跨组织发布者数字签名体系（PKI），真实生产系统的权限与物理安全联锁必须留在业务执行侧。
 
 ## 8. 官方资料与讨论路径
 

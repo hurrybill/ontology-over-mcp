@@ -16,7 +16,6 @@ import pathlib
 import sys
 from typing import Sequence
 
-from .compiler import compile_guard_source
 from .proxy import OntologyProxyConfig, build_proxy_server
 
 STARTER_TBOX_TTL = """@prefix ex:   <http://example.org/ontology-over-mcp/domain#> .
@@ -87,6 +86,8 @@ STARTER_CONFIG: dict[str, object] = {
 
 
 def _cmd_compile(args: argparse.Namespace) -> int:
+    from .compiler import compile_guard_source
+
     in_path = pathlib.Path(args.input).resolve()
     if not in_path.is_file():
         print(f"[onto-mcp-proxy] Error: Input file not found: {in_path}", file=sys.stderr)
@@ -208,6 +209,13 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         proxy_mcp, provider = build_proxy_server(
             cfg,
             audit_log_path=args.audit_log,
+            state_db_path=args.state_db,
+            session_ttl_seconds=args.session_ttl,
+            default_fact_ttl_seconds=args.fact_ttl,
+            reasoner_mode=args.reasoner_mode,
+            locale=args.locale,
+            audit_include_args=False if args.redact_args else None,
+            audit_hash_session_id=True if args.hash_session_id else None,
         )
     except Exception as exc:
         print(f"[onto-mcp-proxy] Startup failed: {exc}", file=sys.stderr)
@@ -216,18 +224,24 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     print(
         f"[onto-mcp-proxy] Guardrail gateway active: {cfg.proxy_name} "
         f"(origin={cfg.origin_id}, transport={args.transport}, "
-        f"ontologies={len(cfg.ontologies)}, guarded_tools={len(provider.contracts)})",
+        f"ontologies={len(cfg.ontologies)}, guarded_tools={len(provider.contracts)}, "
+        f"reasoner_mode={provider.middleware.reasoner.execution_mode}, "
+        f"locale={provider.middleware.reasoner.locale})",
         file=sys.stderr,
     )
     if args.audit_log:
         print(f"[onto-mcp-proxy] Provenance audit log: {pathlib.Path(args.audit_log).resolve()}", file=sys.stderr)
+    if args.state_db:
+        print(f"[onto-mcp-proxy] Durable SQLite workflow store: {pathlib.Path(args.state_db).resolve()}", file=sys.stderr)
 
     run_kwargs: dict[str, object] = {"transport": args.transport}
     if args.transport in ("http", "sse", "streamable-http"):
         run_kwargs["host"] = args.host
         run_kwargs["port"] = args.port
+        if args.stateless_http and args.transport in ("http", "streamable-http"):
+            run_kwargs["stateless_http"] = True
 
-    proxy_mcp.run(**run_kwargs)  # type: ignore[arg-type]
+    proxy_mcp.run(**run_kwargs)
     return 0
 
 
@@ -274,7 +288,20 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p_srv.add_argument("--host", default="127.0.0.1", help="Bind host for HTTP/SSE (default: 127.0.0.1)")
     p_srv.add_argument("--port", type=int, default=8765, help="Bind port for HTTP/SSE (default: 8765)")
+    p_srv.add_argument("--stateless-http", action="store_true", help="Run HTTP transport in stateless mode (SEP-2575)")
     p_srv.add_argument("--audit-log", default=None, help="Append-only .jsonl path for execution provenance traces")
+    p_srv.add_argument("--state-db", default=None, help="SQLite file path for persistent stateless workflow state")
+    p_srv.add_argument("--session-ttl", type=float, default=None, help="Idle workflow session TTL in seconds")
+    p_srv.add_argument("--fact-ttl", type=float, default=None, help="Default per-fact TTL in seconds")
+    p_srv.add_argument(
+        "--reasoner-mode",
+        default=None,
+        choices=["thread", "process", "inline"],
+        help="Reasoning isolation mode (default: thread; 'process' uses killable subprocess timeout)",
+    )
+    p_srv.add_argument("--locale", default=None, choices=["zh", "en"], help="Diagnostic error language (default: zh)")
+    p_srv.add_argument("--redact-args", action="store_true", help="Omit raw tool argument values from JSONL audit logs")
+    p_srv.add_argument("--hash-session-id", action="store_true", help="SHA-256 hash session/workflow IDs in audit logs")
     p_srv.set_defaults(func=_cmd_serve)
 
     return parser

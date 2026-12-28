@@ -26,9 +26,10 @@ from .contracts import (
     CollectionLiftingRule,
     DeclarativeEffectSpec,
     FieldTripleRule,
+    RetractionRule,
     ToolSemanticContract,
 )
-from .protocol import EXTENSION_ID
+from .protocol import EXTENSION_ID, PACKAGE_VERSION
 
 XSD_NS = "http://www.w3.org/2001/XMLSchema#"
 
@@ -323,6 +324,7 @@ class TBoxSpecCompiler:
                 "sub_property_of": sub_clean,
                 "transitive": bool(body.get("transitive", False)),
                 "symmetric": bool(body.get("symmetric", False)),
+                "irreflexive": bool(body.get("irreflexive", False)),
             }
             if inv_clean and inv_clean not in object_props:
                 object_props[inv_clean] = {
@@ -330,6 +332,7 @@ class TBoxSpecCompiler:
                     "sub_property_of": None,
                     "transitive": False,
                     "symmetric": False,
+                    "irreflexive": False,
                 }
 
         # 3. Collect attributes (OWL DatatypeProperties)
@@ -392,6 +395,7 @@ class TBoxSpecCompiler:
                             "sub_property_of": None,
                             "transitive": False,
                             "symmetric": False,
+                            "irreflexive": False,
                         },
                     )
                     arg_bindings[arg_name] = ArgBinding(
@@ -511,11 +515,44 @@ class TBoxSpecCompiler:
                     f"{props_section}"
                 )
 
-            # 4c. Compile `emits` into `DeclarativeEffectSpec`
+            # 4c. Compile `retracts` rules
+            retractions_compiled: list[RetractionRule] = []
+            raw_retracts = t_body.get("retracts") or []
+            if not isinstance(raw_retracts, list):
+                raise ValueError(f"'retracts' on tool '{tool_name}' must be a list of retraction objects.")
+            for r_idx, r_raw in enumerate(raw_retracts, start=1):
+                if not isinstance(r_raw, dict):
+                    raise ValueError(f"Retraction #{r_idx} on '{tool_name}' must be a mapping.")
+                id_f = r_raw.get("id_field") or r_raw.get("arg")
+                if not id_f:
+                    raise ValueError(
+                        f"Retraction #{r_idx} on '{tool_name}' must specify 'id_field' (or 'arg')."
+                    )
+                source_val = str(r_raw.get("source", "args" if "arg" in r_raw and "id_field" not in r_raw else "output"))
+                pred_local = r_raw.get("relation") or r_raw.get("attribute") or r_raw.get("predicate")
+                pred_iri: str | None = None
+                if pred_local:
+                    clean_p = _validate_ident(str(pred_local), f"retraction predicate #{r_idx}")
+                    pred_iri = f"{raw_ns}{clean_p}"
+                match_types_tuple = tuple(
+                    f"{raw_ns}{_validate_ident(c, 'retraction class')}"
+                    for c in _as_str_list(r_raw.get("types"))
+                )
+                retractions_compiled.append(
+                    RetractionRule(
+                        id_field=str(id_f),
+                        source=source_val,
+                        predicate=pred_iri,
+                        role=str(r_raw.get("role", "subject")),
+                        match_types=match_types_tuple,
+                    )
+                )
+
+            # 4d. Compile `emits` (and/or `retracts`) into `DeclarativeEffectSpec`
             effect_spec: DeclarativeEffectSpec | None = None
             raw_emits = t_body.get("emits")
             if isinstance(raw_emits, dict):
-                root_id = str(raw_emits["root_id"])
+                root_id = str(raw_emits.get("root_id", ""))
                 root_types = tuple(
                     f"{raw_ns}{_validate_ident(c, 'emits class')}"
                     for c in _as_str_list(raw_emits.get("types"))
@@ -543,7 +580,13 @@ class TBoxSpecCompiler:
                         clean_lr = _validate_ident(link_root_local, "link_to_root relation")
                         object_props.setdefault(
                             clean_lr,
-                            {"inverse_of": None, "sub_property_of": None, "transitive": False, "symmetric": False},
+                            {
+                                "inverse_of": None,
+                                "sub_property_of": None,
+                                "transitive": False,
+                                "symmetric": False,
+                                "irreflexive": False,
+                            },
                         )
                         link_root_iri = f"{raw_ns}{clean_lr}"
 
@@ -564,14 +607,25 @@ class TBoxSpecCompiler:
                             dynamic_type_namespace=raw_ns if dyn_field else "",
                             link_to_root_predicate=link_root_iri,
                             item_rules=item_rules,
+                            allow_external_dynamic_types=bool(
+                                col_raw.get("allow_external_dynamic_types", False)
+                            ),
                         )
                     )
 
+                raw_ttl = raw_emits.get("ttl_seconds")
                 effect_spec = DeclarativeEffectSpec(
                     root_id_field=root_id,
                     root_static_types=root_types,
                     root_rules=root_rules,
                     collections=tuple(collections_compiled),
+                    retractions=tuple(retractions_compiled),
+                    fact_ttl_seconds=float(raw_ttl) if raw_ttl is not None else None,
+                )
+            elif retractions_compiled:
+                effect_spec = DeclarativeEffectSpec(
+                    root_id_field="",
+                    retractions=tuple(retractions_compiled),
                 )
 
             contracts[str(tool_name)] = ToolSemanticContract(
@@ -585,7 +639,7 @@ class TBoxSpecCompiler:
 
         # 5. Assemble clean, deterministic W3C Turtle TBox document
         ttl_lines: list[str] = [
-            f"# Auto-compiled by ontology-over-mcp v0.3.0 ({EXTENSION_ID})",
+            f"# Auto-compiled by ontology-over-mcp v{PACKAGE_VERSION} ({EXTENSION_ID})",
             f"# URI: {onto_uri}",
             f"# Description: {description}",
             "",
@@ -627,6 +681,8 @@ class TBoxSpecCompiler:
                     rdf_types.append("owl:TransitiveProperty")
                 if p_meta["symmetric"]:
                     rdf_types.append("owl:SymmetricProperty")
+                if p_meta.get("irreflexive"):
+                    rdf_types.append("owl:IrreflexiveProperty")
                 clauses = ["a " + ", ".join(rdf_types)]
                 if p_meta["inverse_of"]:
                     clauses.append(f"owl:inverseOf {prefix}:{p_meta['inverse_of']}")
@@ -689,22 +745,45 @@ class TBoxSpecCompiler:
     ) -> tuple[FieldTripleRule, ...]:
         rules: list[FieldTripleRule] = []
         if isinstance(links, dict):
-            for jf, rel_local in links.items():
-                clean_rel = _validate_ident(rel_local, "emits link relation")
+            for jf, rel_spec in links.items():
+                if isinstance(rel_spec, dict):
+                    rel_local = rel_spec.get("relation") or rel_spec.get("predicate")
+                    cardinality = rel_spec.get("cardinality")
+                else:
+                    rel_local = rel_spec
+                    cardinality = None
+                if not rel_local:
+                    raise ValueError(f"Link mapping for field '{jf}' requires a relation name.")
+                clean_rel = _validate_ident(str(rel_local), "emits link relation")
                 object_props.setdefault(
                     clean_rel,
-                    {"inverse_of": None, "sub_property_of": None, "transitive": False, "symmetric": False},
+                    {
+                        "inverse_of": None,
+                        "sub_property_of": None,
+                        "transitive": False,
+                        "symmetric": False,
+                        "irreflexive": False,
+                    },
                 )
                 rules.append(
                     FieldTripleRule(
                         json_field=str(jf),
                         predicate=f"{raw_ns}{clean_rel}",
                         node_kind="iri",
+                        cardinality=cardinality,
                     )
                 )
         if isinstance(attrs, dict):
-            for jf, attr_local in attrs.items():
-                clean_attr = _validate_ident(attr_local, "emits attribute")
+            for jf, attr_spec in attrs.items():
+                if isinstance(attr_spec, dict):
+                    attr_local = attr_spec.get("attribute") or attr_spec.get("predicate")
+                    cardinality = attr_spec.get("cardinality")
+                else:
+                    attr_local = attr_spec
+                    cardinality = None
+                if not attr_local:
+                    raise ValueError(f"Attribute mapping for field '{jf}' requires an attribute name.")
+                clean_attr = _validate_ident(str(attr_local), "emits attribute")
                 dt_full, _ = datatype_props.setdefault(clean_attr, TYPE_ALIASES["string"])
                 rules.append(
                     FieldTripleRule(
@@ -712,6 +791,7 @@ class TBoxSpecCompiler:
                         predicate=f"{raw_ns}{clean_attr}",
                         node_kind="literal",
                         datatype=dt_full,
+                        cardinality=cardinality,
                     )
                 )
         return tuple(rules)

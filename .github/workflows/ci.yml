@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  zero-dependency-check:
+    name: Zero-dependency protocol & lifter check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run protocol, contracts, lifter & offline proxy tests without third-party packages
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m unittest tests/test_protocol_and_lifter.py -v
+          python -m unittest tests/test_proxy_and_cli.py -v
+
+  test-and-lint:
+    name: Lint, Typecheck, Tests & E2E (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package with dev dependencies
+        run: |
+          python -m pip install -U pip
+          python -m pip install -e ".[dev]"
+      - name: Ruff lint
+        run: ruff check src tests examples benchmarks
+      - name: Mypy typecheck
+        run: mypy src
+      - name: Run pytest suite
+        run: pytest -v
+      - name: Run all demonstration demos and benchmark dry-run
+        run: |
+          python examples/manufacturing_self_healing_demo.py
+          python examples/proxy/proxy_zero_intrusion_demo.py
+          python examples/stateless_lifecycle_demo.py
+          python examples/k8s_safe_drain_demo.py
+          python benchmarks/llm_eval_runner.py --dry-run
+      - name: Run dual-process stdio check and compiled SKILL.md pack check
+        run: |
+          python examples/proxy/stdio_check.py
+          onto-mcp-proxy compile -i examples/packs/manufacturing_loto/SKILL.md \
+            -o compiled-ci-mes --upstream-cmd "python ../examples/proxy/legacy_third_party_mes_server.py"
+          onto-mcp-proxy validate -c compiled-ci-mes/proxy-config.json --json
+          python examples/proxy/stdio_check.py compiled-ci-mes/proxy-config.json

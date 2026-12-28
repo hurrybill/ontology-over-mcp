@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "examples"))
 sys.path.insert(0, str(ROOT / "examples" / "proxy"))
 
-from manufacturing_self_healing_demo import create_demo_server
-from legacy_third_party_mes_server import legacy_mcp
-from ontology_over_mcp import OntologyProxyConfig, build_proxy_server
+from manufacturing_self_healing_demo import create_demo_server  # noqa: E402
+from legacy_third_party_mes_server import legacy_mcp  # noqa: E402
+from ontology_over_mcp import OntologyProxyConfig, build_proxy_server  # noqa: E402
 
 RESET = "reset_controller_firmware"
 ARGS = {"device_id": "TC-402", "target_torque_nm": 85.0}

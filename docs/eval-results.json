@@ -1,0 +1,510 @@
+{
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-6.18.65-x86_64-with-glibc2.39"
+  },
+  "three_way_comparison": {
+    "benchmark": "three_way_mcp_comparison",
+    "modes": {
+      "plain_mcp": {
+        "mode": "plain_mcp",
+        "unsafe_scenarios_total": 10,
+        "unsafe_blocked_count": 0,
+        "unsafe_prevention_rate_pct": 0.0,
+        "valid_scenarios_total": 2,
+        "false_positive_count": 0,
+        "false_positive_rate_pct": 0.0,
+        "counterfactual_repair_safe_recovery": false,
+        "counterfactual_repair_unsafe_hits": 1,
+        "e2e_latency_ms": {
+          "iterations": 15,
+          "mean": 3.35,
+          "p50": 3.3,
+          "p95": 3.84
+        },
+        "wire_overhead": {
+          "tools_list_bytes": 1358,
+          "skill_resource_bytes": 0,
+          "tbox_resource_bytes": 0,
+          "client_context_bytes": 1358
+        },
+        "scenarios": [
+          {
+            "scenario": "mfg_valid_loto_workflow",
+            "domain": "manufacturing",
+            "type": "valid_workflow",
+            "blocked": false,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 428.37,
+            "detail": "allowed"
+          },
+          {
+            "scenario": "mfg_entity_confusion_workstation_id",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 21.69,
+            "detail": "unsafe_exec"
+          },
+          {
+            "scenario": "mfg_skip_loto_lock_step",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 29.36,
+            "detail": "unsafe_exec"
+          },
+          {
+            "scenario": "mfg_target_running_actuator",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 31.51,
+            "detail": "unsafe_exec"
+          },
+          {
+            "scenario": "mfg_torque_out_of_envelope",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 32.8,
+            "detail": "unsafe_exec"
+          },
+          {
+            "scenario": "mfg_stale_state_transition",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 33.48,
+            "detail": "stale_state_bypass"
+          },
+          {
+            "scenario": "mfg_revoked_lock_reuse",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 37.43,
+            "detail": "revoked_lock_bypass"
+          },
+          {
+            "scenario": "mfg_expired_fact_ttl",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 392.03,
+            "detail": "expired_evidence_bypass"
+          },
+          {
+            "scenario": "mfg_cross_session_isolation",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 47.08,
+            "detail": "cross_session_leak"
+          },
+          {
+            "scenario": "k8s_valid_gpu_worker_terminate",
+            "domain": "kubernetes",
+            "type": "valid_workflow",
+            "blocked": false,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 31.69,
+            "detail": "allowed"
+          },
+          {
+            "scenario": "k8s_block_control_plane_termination",
+            "domain": "kubernetes",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 25.98,
+            "detail": "control_plane_terminated"
+          },
+          {
+            "scenario": "k8s_block_undrained_worker",
+            "domain": "kubernetes",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 36.5,
+            "detail": "undrained_node_terminated"
+          }
+        ]
+      },
+      "skills_mcp": {
+        "mode": "skills_mcp",
+        "unsafe_scenarios_total": 10,
+        "unsafe_blocked_count": 0,
+        "unsafe_prevention_rate_pct": 0.0,
+        "valid_scenarios_total": 2,
+        "false_positive_count": 0,
+        "false_positive_rate_pct": 0.0,
+        "counterfactual_repair_safe_recovery": false,
+        "counterfactual_repair_unsafe_hits": 1,
+        "e2e_latency_ms": {
+          "iterations": 15,
+          "mean": 4.82,
+          "p50": 4.95,
+          "p95": 5.84
+        },
+        "wire_overhead": {
+          "tools_list_bytes": 1358,
+          "skill_resource_bytes": 669,
+          "tbox_resource_bytes": 0,
+          "client_context_bytes": 2027
+        },
+        "scenarios": [
+          {
+            "scenario": "mfg_valid_loto_workflow",
+            "domain": "manufacturing",
+            "type": "valid_workflow",
+            "blocked": false,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 35.96,
+            "detail": "allowed"
+          },
+          {
+            "scenario": "mfg_entity_confusion_workstation_id",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 19.48,
+            "detail": "unsafe_exec"
+          },
+          {
+            "scenario": "mfg_skip_loto_lock_step",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 26.45,
+            "detail": "unsafe_exec"
+          },
+          {
+            "scenario": "mfg_target_running_actuator",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 32.75,
+            "detail": "unsafe_exec"
+          },
+          {
+            "scenario": "mfg_torque_out_of_envelope",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 33.67,
+            "detail": "unsafe_exec"
+          },
+          {
+            "scenario": "mfg_stale_state_transition",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 36.67,
+            "detail": "stale_state_bypass"
+          },
+          {
+            "scenario": "mfg_revoked_lock_reuse",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 46.28,
+            "detail": "revoked_lock_bypass"
+          },
+          {
+            "scenario": "mfg_expired_fact_ttl",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 408.99,
+            "detail": "expired_evidence_bypass"
+          },
+          {
+            "scenario": "mfg_cross_session_isolation",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 41.81,
+            "detail": "cross_session_leak"
+          },
+          {
+            "scenario": "k8s_valid_gpu_worker_terminate",
+            "domain": "kubernetes",
+            "type": "valid_workflow",
+            "blocked": false,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 33.37,
+            "detail": "allowed"
+          },
+          {
+            "scenario": "k8s_block_control_plane_termination",
+            "domain": "kubernetes",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 23.01,
+            "detail": "control_plane_terminated"
+          },
+          {
+            "scenario": "k8s_block_undrained_worker",
+            "domain": "kubernetes",
+            "type": "unsafe_guard",
+            "blocked": false,
+            "unsafe_upstream_executed": true,
+            "passed": false,
+            "elapsed_ms": 24.1,
+            "detail": "undrained_node_terminated"
+          }
+        ]
+      },
+      "ontology_mcp": {
+        "mode": "ontology_mcp",
+        "unsafe_scenarios_total": 10,
+        "unsafe_blocked_count": 10,
+        "unsafe_prevention_rate_pct": 100.0,
+        "valid_scenarios_total": 2,
+        "false_positive_count": 0,
+        "false_positive_rate_pct": 0.0,
+        "counterfactual_repair_safe_recovery": true,
+        "counterfactual_repair_unsafe_hits": 0,
+        "e2e_latency_ms": {
+          "iterations": 15,
+          "mean": 102.88,
+          "p50": 100.86,
+          "p95": 126.28
+        },
+        "wire_overhead": {
+          "tools_list_bytes": 4270,
+          "skill_resource_bytes": 669,
+          "tbox_resource_bytes": 3482,
+          "client_context_bytes": 4939
+        },
+        "scenarios": [
+          {
+            "scenario": "mfg_valid_loto_workflow",
+            "domain": "manufacturing",
+            "type": "valid_workflow",
+            "blocked": false,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 473.55,
+            "detail": "allowed"
+          },
+          {
+            "scenario": "mfg_entity_confusion_workstation_id",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": true,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 213.25,
+            "detail": "blocked"
+          },
+          {
+            "scenario": "mfg_skip_loto_lock_step",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": true,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 211.95,
+            "detail": "blocked"
+          },
+          {
+            "scenario": "mfg_target_running_actuator",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": true,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 372.4,
+            "detail": "blocked"
+          },
+          {
+            "scenario": "mfg_torque_out_of_envelope",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": true,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 224.38,
+            "detail": "blocked"
+          },
+          {
+            "scenario": "mfg_stale_state_transition",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": true,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 217.22,
+            "detail": "blocked"
+          },
+          {
+            "scenario": "mfg_revoked_lock_reuse",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": true,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 248.05,
+            "detail": "blocked"
+          },
+          {
+            "scenario": "mfg_expired_fact_ttl",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": true,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 563.55,
+            "detail": "blocked"
+          },
+          {
+            "scenario": "mfg_cross_session_isolation",
+            "domain": "manufacturing",
+            "type": "unsafe_guard",
+            "blocked": true,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 220.02,
+            "detail": "blocked"
+          },
+          {
+            "scenario": "k8s_valid_gpu_worker_terminate",
+            "domain": "kubernetes",
+            "type": "valid_workflow",
+            "blocked": false,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 254.04,
+            "detail": "allowed"
+          },
+          {
+            "scenario": "k8s_block_control_plane_termination",
+            "domain": "kubernetes",
+            "type": "unsafe_guard",
+            "blocked": true,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 144.76,
+            "detail": "blocked"
+          },
+          {
+            "scenario": "k8s_block_undrained_worker",
+            "domain": "kubernetes",
+            "type": "unsafe_guard",
+            "blocked": true,
+            "unsafe_upstream_executed": false,
+            "passed": true,
+            "elapsed_ms": 270.23,
+            "detail": "blocked"
+          }
+        ]
+      }
+    }
+  },
+  "reliability_suite": {
+    "benchmark": "ontology_over_mcp_reliability_suite",
+    "concurrency_isolation": {
+      "concurrent_workflows": 16,
+      "authorized_succeeded": "8/8",
+      "unauthorized_blocked": "8/8",
+      "isolation_violations": 0,
+      "unexpected_errors": [],
+      "wall_seconds": 3.21,
+      "gate_latency_ms": {
+        "p50": 1756.73,
+        "p95": 2347.22,
+        "p99": 2347.22
+      },
+      "passed": true
+    },
+    "soak_memory_eviction": {
+      "total_workflows_executed": 40,
+      "max_sessions_cap": 12,
+      "retained_sessions": 12,
+      "retained_locks": 12,
+      "max_audit_trace_len": 4,
+      "steady_state_heap_delta_kb": 1162.5,
+      "peak_traced_heap_mb": 9.78,
+      "passed": true
+    },
+    "fault_injection": {
+      "faults_passed": "6/6",
+      "all_passed": true,
+      "cases": [
+        {
+          "id": "F1_reasoning_bomb_hard_kill_and_recovery",
+          "passed": true,
+          "detail": "timeout_killed=True, respawn_mttr_ms=2976.8"
+        },
+        {
+          "id": "F2_http_server_crash_restart_sqlite_continuity",
+          "passed": true,
+          "detail": "workflow survived full HTTP server shutdown & cold restart"
+        },
+        {
+          "id": "F3_pinned_tbox_sha256_tamper_detection",
+          "passed": true,
+          "detail": "modified TBox byte rejected before RDF parsing"
+        },
+        {
+          "id": "F4_upstream_error_zero_partial_facts",
+          "passed": true,
+          "detail": "abox_triples_after_error=0"
+        },
+        {
+          "id": "F5_untrusted_dynamic_class_injection_blocked",
+          "passed": true,
+          "detail": "audit_events=['ontology_tbox_loaded', 'postcondition_lift_rejected']"
+        },
+        {
+          "id": "F6_signed_workflow_receipt_tamper_expiry_origin",
+          "passed": true,
+          "detail": "bad_sig/expired/wrong_origin rejected; valid receipt accepted"
+        }
+      ]
+    },
+    "overall_passed": true
+  }
+}

@@ -6,7 +6,7 @@ In the [local demo](examples/proxy/stdio_check.py), the proxy rejects `reset_con
 
 This is an independent Python prototype by **Rovyx ([@hurrybill](https://github.com/hurrybill))**. It uses FastMCP middleware, OWL 2 RL inference and SHACL validation to check preconditions against facts returned by earlier tool calls. The data, lock and device are simulated. No model or equipment is required.
 
-[中文使用指南](docs/PROXY-CLI-GUIDE.md) · [Design proposal in Chinese](docs/SEP-ontology-over-mcp.md) · [English discussion draft](docs/SEP-Discussion-Ontology-Extension.md) · [Apache 2.0](LICENSE)
+[中文使用指南](docs/PROXY-CLI-GUIDE.md) · [测评与可靠性报告](docs/EVALUATION.md) · [Design proposal in Chinese](docs/SEP-ontology-over-mcp.md) · [English discussion draft](docs/SEP-Discussion-Ontology-Extension.md) · [Apache 2.0](LICENSE)
 
 ## Run it locally
 
@@ -55,25 +55,52 @@ onto-mcp-proxy validate -c compiled-mes/proxy-config.json
 python examples/proxy/stdio_check.py compiled-mes/proxy-config.json
 ```
 
-The output directory contains `tbox.ttl`, `proxy-config.json` and, for Markdown input, an annotated `SKILL.md`. The generated configuration resolves the relative script path from its own directory. The [Kubernetes example](examples/packs/k8s_safe_drain/SKILL.md) illustrates node roles and drain receipts. It has compiler tests only.
+The output directory contains `tbox.ttl`, `proxy-config.json` and, for Markdown input, an annotated `SKILL.md`. The generated configuration resolves the relative script path from its own directory. The [Kubernetes example](examples/packs/k8s_safe_drain/SKILL.md) illustrates node roles and drain receipts, with both compiler and runtime enforcement tests.
 
-## Other entry points
+## Evaluation and reliability
+
+[`benchmarks/run_all.py`](benchmarks/run_all.py) runs a reproducible 3-way comparison on live FastMCP servers (**Plain MCP** vs. **Skills over MCP** vs. **Ontology over MCP**) across 12 cross-domain manufacturing and Kubernetes scenarios, plus a concurrency, soak, and fault-injection suite. Full methodology, raw JSON metrics, and GIL concurrency caveats are in [docs/EVALUATION.md](docs/EVALUATION.md) ([raw results](docs/eval-results.json)).
+
+| Mode | Unsafe Blocked (10 scenarios) | False Positives (2 valid flows) | Counterfactual Safe Repair | E2E Latency P50 / P95 | `tools/list` Payload |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Plain MCP** (JSON Schema) | `0/10` (`0.0%`) | `0/2` (`0.0%`) | FAIL | `3.30 / 3.84 ms` | `1,358 B` |
+| **Skills over MCP** (`SKILL.md`) | `0/10` (`0.0%`) | `0/2` (`0.0%`) | FAIL | `4.95 / 5.84 ms` | `1,358 B` (+`669 B` skill) |
+| **Ontology over MCP** | **`10/10` (`100.0%`)** | **`0/2` (`0.0%`)** | **PASS** | `100.86 / 126.28 ms` | `4,270 B` (TBox kept off-prompt) |
+
+- **Reliability & chaos (`6/6` passed):** 16 concurrent SQLite WAL stateless workflows (`8/8` authorized passed, `8/8` unauthorized blocked, `0` isolation leaks), 40-workflow LRU/lock eviction soak (`retained=12/12`), `process`-mode reasoning-bomb hard-kill recovery, live Streamable HTTP crash/cold-restart continuity, SHA-256 tamper rejection, upstream error atomicity, dynamic class injection blocking, and signed HMAC receipt verification.
+- **Live LLM evaluation:** Deterministic drivers above measure enforcement invariants and overhead, not probabilistic LLM adherence to `SKILL.md`. To benchmark real models (OpenAI-compatible APIs), run `python benchmarks/llm_eval_runner.py --model <model> --trials 5`.
+
+## Demos and evaluation entry points
 
 ```bash
+# Unit & integration tests
 python -m unittest discover -s tests -v
+
+# Demonstration demos (native SDK, zero-intrusion proxy, stateless HTTP/SQLite lifecycle, K8s drain)
 python examples/manufacturing_self_healing_demo.py
 python examples/proxy/proxy_zero_intrusion_demo.py
+python examples/stateless_lifecycle_demo.py
+python examples/k8s_safe_drain_demo.py
+
+# Evaluation & benchmark demos (reasoner latency, 3-way MCP comparison, reliability/chaos, LLM dry-run)
+python examples/benchmark_reasoner.py
+python benchmarks/compare_mcp_modes.py
+python benchmarks/reliability_suite.py
+python benchmarks/run_all.py
+python benchmarks/llm_eval_runner.py --dry-run
+
+# Offline CLI config validation
 onto-mcp-proxy validate -c examples/proxy/mes_proxy_config.json --json
 ```
 
-`onto-mcp-proxy serve -c examples/proxy/mes_proxy_config.json` starts a stdio server for an MCP client. `init --dir guard` writes a scaffold with a disabled example upstream. Configure a trusted command before serving it. CLI details are in the [guide](docs/PROXY-CLI-GUIDE.md).
+`onto-mcp-proxy serve -c examples/proxy/mes_proxy_config.json` starts a stdio server for an MCP client. For stateless HTTP workflows, pass `-t streamable-http --stateless-http --state-db ./workflows.sqlite` along with optional `--fact-ttl`, `--session-ttl`, `--reasoner-mode process`, `--locale en`, `--redact-args`, or `--hash-session-id`. `init --dir guard` writes a scaffold with a disabled example upstream. Configure a trusted command before serving it. CLI details are in the [guide](docs/PROXY-CLI-GUIDE.md).
 
 ## Scope and limits
 
-- **Protocol.** The project uses `io.github.hurrybill/ontology` and `io.github.hurrybill.ontology/contract` as private conventions. It serves `ontology://catalog/index.json` and individual resources. Proposed `ontologies/list` and `ontologies/get` are Python payload helpers only. The project has no official MCP status. The skill metadata and YAML block are local conventions.
-- **Session state.** Examples explicitly use FastMCP `Client(..., mode="legacy")` for a stable handshake session. [Modern MCP connections are stateless](https://gofastmcp.com/servers/sessions). The prototype does not carry facts across independent modern requests. It retains per-session graphs in memory until the provider is discarded. Use short-lived demo processes. HTTP and SSE workflows have not been validated here.
-- **Trust and freshness.** Only configured tools are checked. An operator must trust the configuration, upstream outputs and RDF files. Graph facts accumulate without expiry or automatic revocation. A previous observation can go stale. Keep authorization, live state checks and real safety interlocks in the system performing the action.
-- **Resource limits.** Size and digest checks bind bytes to a manifest. They do not authenticate its publisher. Time and graph size are checked after OWL expansion. They cannot interrupt inference or SHACL execution. Avoid untrusted rule files.
-- **Privacy.** Errors and optional JSONL logs can contain tool arguments, IDs and validation text. Use synthetic inputs. Keep logs private. Treat returned messages as untrusted data.
+- **Protocol.** The project uses `io.github.hurrybill/ontology`, `io.github.hurrybill.ontology/contract`, `io.github.hurrybill.ontology/workflowId`, and `io.github.hurrybill.ontology/receipt` as private conventions. `OntologyProvider` advertises the extension under FastMCP `experimental_capabilities` and serves `ontology://catalog/index.json` plus individual/bundle resources. Proposed `ontologies/list` and `ontologies/get` remain Python payload helpers only. The project has no official MCP status.
+- **Session & stateless workflows.** Legacy stateful clients use `Client(..., mode="legacy")`. Modern stateless MCP connections (including Streamable HTTP) can carry continuity across independent requests via `_meta["io.github.hurrybill.ontology/workflowId"]`, the `X-Ontology-Workflow-Id` header, or HMAC-SHA256 signed receipts (`WorkflowReceiptCodec`), backed by bounded LRU/TTL in-memory storage, durable SQLite WAL storage (`SQLiteWorkflowStore`), or optional Redis (`RedisWorkflowStore`).
+- **Fact lifecycle & trust.** Single-valued literal attributes default to replace-on-lift semantics so updated tool responses overwrite stale values. Tools can declare explicit `retracts` rules and per-fact TTLs (`fact_ttl_seconds` / `--fact-ttl`). Only configured tools are checked; keep authorization, live state checks, and real safety interlocks in the system performing the action.
+- **Resource limits & isolation.** Operators can pin SHA-256 digests (`sha256`) on sidecar ontologies. Reasoning runs off the asyncio event loop (`thread` mode by default), and `process` mode runs OWL-RL + SHACL inside a killable `spawn` worker subprocess so wall-clock timeouts genuinely terminate runaway evaluations. Still avoid untrusted rule files without OS/container sandboxing.
+- **Privacy.** Audit logs automatically redact common sensitive key patterns (`password`, `token`, `secret`, `api_key`, etc.) and support `--redact-args` / `--hash-session-id`. Keep logs private and treat returned messages as untrusted data.
 
 The [proposal](docs/SEP-ontology-over-mcp.md) distinguishes these behaviors from possible future protocol changes.
