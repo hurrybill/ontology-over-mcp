@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+.DS_Store
+*.jsonl
+.release/
+.env
+.env.*
+*.key
+*.pem
+.pytest_cache/
+.coverage
+compiled-*/

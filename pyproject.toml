@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.24.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ontology-over-mcp"
+version = "0.3.0"
+description = "Prototype FastMCP middleware, proxy and YAML compiler for OWL 2 RL and SHACL tool preconditions."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+authors = [
+  { name = "Rovyx" },
+  { name = "Ontology over MCP Contributors" }
+]
+keywords = ["mcp", "ontology", "tbox", "shacl", "owl2-rl", "skills-over-mcp", "guardrails", "proxy", "fastmcp"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Security",
+]
+dependencies = [
+  "fastmcp>=4.2.11,<5",
+  "rdflib>=7.0.0",
+  "owlrl>=6.0.2",
+  "pyshacl>=0.26.0",
+  "pyyaml>=6.0",
+]
+
+[project.urls]
+Repository = "https://github.com/hurrybill/ontology-over-mcp"
+Issues = "https://github.com/hurrybill/ontology-over-mcp/issues"
+
+[project.scripts]
+onto-mcp-proxy = "ontology_over_mcp.cli:main"
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0.0",
+  "pytest-asyncio>=0.23.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ontology_over_mcp"]

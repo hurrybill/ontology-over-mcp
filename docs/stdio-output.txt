@@ -1,0 +1,8 @@
+mock upstream via stdio | 3 tools | io.github.hurrybill.ontology/contract
+BLOCK  WS-10A  185.0  violations=4
+READ   WS-10A         TC-402 STOPPED, TC-403 RUNNING
+BLOCK  TC-402  185.0  violations=2
+BLOCK  TC-402   85.0  violations=1
+LOCK   TC-402         mock lock returned
+ALLOW  TC-402   85.0  mock upstream replied
+AUDIT  3 blocked, 1 mock reset | added facts: 7 + 2

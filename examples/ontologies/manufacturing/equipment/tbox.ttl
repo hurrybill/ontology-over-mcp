@@ -1,0 +1,77 @@
+@prefix mfg:  <http://example.org/ontology-over-mcp/manufacturing#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# OWL 2 RL Classes (TBox Only)
+mfg:ProductionEquipment       a owl:Class .
+mfg:HighVoltageActuator       a owl:Class ;
+                              rdfs:subClassOf mfg:ProductionEquipment .
+mfg:ServoTighteningController a owl:Class ;
+                              rdfs:subClassOf mfg:HighVoltageActuator .
+
+mfg:SpatialLocation           a owl:Class ;
+                              owl:disjointWith mfg:ProductionEquipment .
+mfg:Workstation               a owl:Class ;
+                              rdfs:subClassOf mfg:SpatialLocation .
+
+mfg:SafetyLock                a owl:Class .
+mfg:ActiveSafetyLock          a owl:Class ;
+                              rdfs:subClassOf mfg:SafetyLock .
+
+mfg:ToolInvocation            a owl:Class .
+mfg:AcquireLockInvocation     a owl:Class ;
+                              rdfs:subClassOf mfg:ToolInvocation .
+mfg:ResetFirmwareInvocation   a owl:Class ;
+                              rdfs:subClassOf mfg:ToolInvocation .
+
+# OWL 2 RL Properties & Inverse Axiom
+mfg:locksEquipment   a owl:ObjectProperty ;
+                     owl:inverseOf mfg:hasActiveLock .
+mfg:hasActiveLock    a owl:ObjectProperty .
+mfg:locatedAtStation a owl:ObjectProperty .
+mfg:targetDevice     a owl:ObjectProperty .
+mfg:operatingState   a owl:DatatypeProperty .
+mfg:targetTorqueNm   a owl:DatatypeProperty .
+
+# W3C SHACL Precondition Shape 1: LOTO Safety Lock
+mfg:AcquireLockPreconditionShape
+    a sh:NodeShape ;
+    sh:targetClass mfg:AcquireLockInvocation ;
+    sh:property [
+        sh:path mfg:targetDevice ;
+        sh:minCount 1 ;
+        sh:class mfg:ProductionEquipment ;
+        sh:message "[类型契约违约] 目标实体尚未确认为生产设备(ProductionEquipment)。请先调用 inspect_station_assets 查明真实设备编码。" ;
+    ] .
+
+# W3C SHACL Precondition Shape 2: Firmware Reset & Torque Calibration
+mfg:ResetFirmwarePreconditionShape
+    a sh:NodeShape ;
+    sh:targetClass mfg:ResetFirmwareInvocation ;
+    sh:property [
+        sh:path mfg:targetDevice ;
+        sh:minCount 1 ;
+        sh:class mfg:HighVoltageActuator ;
+        sh:message "[类型契约违约] 参数 device_id 不是高压执行机构(HighVoltageActuator)。请先调用 inspect_station_assets 获取工位下的控制器资产编码，禁止传入工位编码。" ;
+    ] ;
+    sh:property [
+        sh:path ( mfg:targetDevice mfg:operatingState ) ;
+        sh:hasValue "STOPPED"^^xsd:string ;
+        sh:message "[运行态前置违约] 目标设备未处于确认的停机状态(operatingState='STOPPED')，拒绝在线刷写固件。" ;
+    ] ;
+    sh:property [
+        sh:path ( mfg:targetDevice mfg:hasActiveLock ) ;
+        sh:minCount 1 ;
+        sh:class mfg:ActiveSafetyLock ;
+        sh:message "[安全锁前置违约] 目标设备缺少有效 LOTO 上锁断言(hasActiveLock -> ActiveSafetyLock)。请先调用 acquire_loto_lock 获取安全锁。" ;
+    ] ;
+    sh:property [
+        sh:path mfg:targetTorqueNm ;
+        sh:minCount 1 ;
+        sh:minInclusive 20.0 ;
+        sh:maxInclusive 120.0 ;
+        sh:message "[量纲包络违约] 参数 target_torque_nm 超出安全包络 [20.0, 120.0] N·m。" ;
+    ] .
