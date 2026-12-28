@@ -44,6 +44,7 @@ from ontology_over_mcp.protocol import (  # noqa: E402
 from ontology_over_mcp.provider import OntologyProvider  # noqa: E402
 from ontology_over_mcp.proxy import OntologyProxyConfig, build_proxy_server  # noqa: E402
 from ontology_over_mcp.reasoner import (  # noqa: E402
+    CompiledTBoxIndex,
     DualCoreTBoxReasoner,
     split_owl_and_shacl_graphs,
 )
@@ -517,6 +518,159 @@ class TestReasonerAndSecurity(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(unlock_eff.retractions), 1)
         self.assertEqual(unlock_eff.retractions[0].source, "args")
         self.assertEqual(unlock_eff.retractions[0].role, "object")
+
+    def test_compiled_fast_engine_matches_owlrl_parity(self) -> None:
+        ttl = """
+        @prefix ex: <http://example.org/test-sec#> .
+        @prefix owl: <http://www.w3.org/2002/07/owl#> .
+        @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+
+        ex:Asset a owl:Class .
+        ex:Machine a owl:Class ; rdfs:subClassOf ex:Asset .
+        ex:Robot a owl:Class ; rdfs:subClassOf ex:Machine .
+        ex:BotAlias a owl:Class ; owl:equivalentClass ex:Robot .
+        ex:Location a owl:Class ; owl:disjointWith ex:Asset .
+        ex:Lock a owl:Class .
+
+        ex:connectedTo a owl:ObjectProperty, owl:SymmetricProperty .
+        ex:feedsInto a owl:ObjectProperty, owl:TransitiveProperty .
+        ex:secures a owl:ObjectProperty ; owl:inverseOf ex:securedBy ; rdfs:domain ex:Lock ; rdfs:range ex:Asset .
+        ex:securedBy a owl:ObjectProperty ; rdfs:subPropertyOf ex:guardedBy .
+        ex:guardedBy a owl:ObjectProperty .
+
+        ex:Inv a owl:Class .
+        ex:target a owl:ObjectProperty .
+        ex:Shape a sh:NodeShape ;
+            sh:targetClass ex:Inv ;
+            sh:property [
+                sh:path ex:target ;
+                sh:class ex:Asset ;
+            ] ;
+            sh:property [
+                sh:path ( ex:target ex:guardedBy ) ;
+                sh:minCount 1 ;
+                sh:class ex:Lock ;
+            ] ;
+            sh:property [
+                sh:path ( ex:target ex:feedsInto ) ;
+                sh:hasValue <urn:mcp:session:entity:C> ;
+            ] ;
+            sh:property [
+                sh:path ( ex:target ex:connectedTo ) ;
+                sh:hasValue <urn:mcp:session:entity:PEER> ;
+            ] .
+        """
+        owl_g, shacl_g = split_owl_and_shacl_graphs(ttl)
+        compiled = CompiledTBoxIndex.compile(owl_g)
+        self.assertTrue(compiled.can_use_fast_engine)
+
+        contract = ToolSemanticContract(
+            tool_name="run_robot",
+            required_ontologies=["ontology://test/parity/tbox.ttl"],
+            invocation_class=f"{EX_IRI}Inv",
+            precondition_shape=f"{EX_IRI}Shape",
+            arg_bindings={"id": ArgBinding(predicate=f"{EX_IRI}target", node_kind="iri")},
+        )
+
+        abox = Graph()
+        a = URIRef("urn:mcp:session:entity:A")
+        b = URIRef("urn:mcp:session:entity:B")
+        c = URIRef("urn:mcp:session:entity:C")
+        peer = URIRef("urn:mcp:session:entity:PEER")
+        lk = URIRef("urn:mcp:session:entity:LK1")
+        abox.add((a, RDF.type, EX.BotAlias))
+        abox.add((lk, EX.secures, a))  # domain -> lk:Lock, inverse -> a securedBy lk -> a guardedBy lk
+        abox.add((a, EX.feedsInto, b))
+        abox.add((b, EX.feedsInto, c))  # transitive -> a feedsInto c
+        abox.add((peer, EX.connectedTo, a))  # symmetric -> a connectedTo peer
+
+        fast_r = DualCoreTBoxReasoner(execution_mode="inline", reasoner_engine="auto")
+        owlrl_r = DualCoreTBoxReasoner(execution_mode="inline", reasoner_engine="owlrl")
+
+        rep_fast = fast_r.validate_invocation(contract, {"id": "A"}, abox, owl_g, shacl_g)
+        rep_owlrl = owlrl_r.validate_invocation(contract, {"id": "A"}, abox, owl_g, shacl_g)
+        self.assertTrue(rep_fast.conforms)
+        self.assertEqual(rep_fast.conforms, rep_owlrl.conforms)
+        self.assertEqual(rep_fast.inconsistent_entities, rep_owlrl.inconsistent_entities)
+        self.assertEqual(rep_fast.violations, rep_owlrl.violations)
+
+        # Disjoint conflict parity check
+        abox.add((a, RDF.type, EX.Location))
+        rep_fast_bad = fast_r.validate_invocation(contract, {"id": "A"}, abox, owl_g, shacl_g)
+        rep_owlrl_bad = owlrl_r.validate_invocation(contract, {"id": "A"}, abox, owl_g, shacl_g)
+        self.assertFalse(rep_fast_bad.conforms)
+        self.assertEqual(rep_fast_bad.conforms, rep_owlrl_bad.conforms)
+        self.assertEqual(rep_fast_bad.inconsistent_entities, rep_owlrl_bad.inconsistent_entities)
+
+    def test_complex_owl_constructs_automatically_fallback_to_owlrl(self) -> None:
+        # Uses owl:propertyChainAxiom (outside fast subset) -> must seamlessly fall back to owlrl
+        ttl = """
+        @prefix ex: <http://example.org/test-sec#> .
+        @prefix owl: <http://www.w3.org/2002/07/owl#> .
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+
+        ex:Device a owl:Class .
+        ex:Station a owl:Class .
+        ex:Zone a owl:Class .
+        ex:locatedAt a owl:ObjectProperty .
+        ex:inZone a owl:ObjectProperty .
+        ex:effectiveZone a owl:ObjectProperty ;
+            owl:propertyChainAxiom ( ex:locatedAt ex:inZone ) .
+        ex:Inv a owl:Class .
+        ex:target a owl:ObjectProperty .
+        ex:Shape a sh:NodeShape ;
+            sh:targetClass ex:Inv ;
+            sh:property [
+                sh:path ( ex:target ex:effectiveZone ) ;
+                sh:hasValue <urn:mcp:session:entity:Z1> ;
+            ] .
+        """
+        owl_g, shacl_g = split_owl_and_shacl_graphs(ttl)
+        compiled = CompiledTBoxIndex.compile(owl_g)
+        self.assertFalse(compiled.can_use_fast_engine)
+
+        contract = ToolSemanticContract(
+            tool_name="check_zone",
+            required_ontologies=["ontology://test/chain/tbox.ttl"],
+            invocation_class=f"{EX_IRI}Inv",
+            precondition_shape=f"{EX_IRI}Shape",
+            arg_bindings={"id": ArgBinding(predicate=f"{EX_IRI}target", node_kind="iri")},
+        )
+        abox = Graph()
+        abox.add((URIRef("urn:mcp:session:entity:D1"), EX.locatedAt, URIRef("urn:mcp:session:entity:S1")))
+        abox.add((URIRef("urn:mcp:session:entity:S1"), EX.inZone, URIRef("urn:mcp:session:entity:Z1")))
+
+        reasoner = DualCoreTBoxReasoner(execution_mode="inline", reasoner_engine="auto")
+        rep = reasoner.validate_invocation(contract, {"id": "D1"}, abox, owl_g, shacl_g)
+        self.assertTrue(rep.conforms)
+
+        # Also test owl:sameAs in ABox triggers automatic fallback even on fast-compatible TBox
+        simple_ttl = """
+        @prefix ex: <http://example.org/test-sec#> .
+        @prefix owl: <http://www.w3.org/2002/07/owl#> .
+        @prefix sh: <http://www.w3.org/ns/shacl#> .
+        ex:Device a owl:Class .
+        ex:Inv a owl:Class .
+        ex:target a owl:ObjectProperty .
+        ex:Shape a sh:NodeShape ;
+            sh:targetClass ex:Inv ;
+            sh:property [ sh:path ex:target ; sh:class ex:Device ; ] .
+        """
+        s_owl, s_shacl = split_owl_and_shacl_graphs(simple_ttl)
+        self.assertTrue(CompiledTBoxIndex.compile(s_owl).can_use_fast_engine)
+        same_abox = Graph()
+        same_abox.add((URIRef("urn:mcp:session:entity:ALIAS"), URIRef("http://www.w3.org/2002/07/owl#sameAs"), URIRef("urn:mcp:session:entity:REAL")))
+        same_abox.add((URIRef("urn:mcp:session:entity:REAL"), RDF.type, EX.Device))
+        s_contract = ToolSemanticContract(
+            tool_name="check_alias",
+            required_ontologies=["ontology://test/same/tbox.ttl"],
+            invocation_class=f"{EX_IRI}Inv",
+            precondition_shape=f"{EX_IRI}Shape",
+            arg_bindings={"id": ArgBinding(predicate=f"{EX_IRI}target", node_kind="iri")},
+        )
+        rep_same = reasoner.validate_invocation(s_contract, {"id": "ALIAS"}, same_abox, s_owl, s_shacl)
+        self.assertTrue(rep_same.conforms)
 
 
 if __name__ == "__main__":

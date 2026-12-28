@@ -75,12 +75,13 @@ See the [KG Extension & Agent Guide](docs/KG-EXTENSION-GUIDE.md), [examples/kg_r
 
 | Mode | Unsafe Blocked (10 scenarios) | False Positives (2 valid flows) | Counterfactual Safe Repair | E2E Latency P50 / P95 | `tools/list` Payload |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Plain MCP** (JSON Schema) | `0/10` (`0.0%`) | `0/2` (`0.0%`) | FAIL | `3.30 / 3.84 ms` | `1,358 B` |
-| **Skills over MCP** (`SKILL.md`) | `0/10` (`0.0%`) | `0/2` (`0.0%`) | FAIL | `4.95 / 5.84 ms` | `1,358 B` (+`669 B` skill) |
-| **Ontology over MCP** | **`10/10` (`100.0%`)** | **`0/2` (`0.0%`)** | **PASS** | `100.86 / 126.28 ms` | `4,270 B` (TBox kept off-prompt) |
+| **Plain MCP** (JSON Schema) | `0/10` (`0.0%`) | `0/2` (`0.0%`) | FAIL | `2.18 / 2.70 ms` | `1,358 B` |
+| **Skills over MCP** (`SKILL.md`) | `0/10` (`0.0%`) | `0/2` (`0.0%`) | FAIL | `2.10 / 2.95 ms` | `1,358 B` (+`669 B` skill) |
+| **Ontology over MCP** | **`10/10` (`100.0%`)** | **`0/2` (`0.0%`)** | **PASS** | **`7.81 / 11.26 ms`** | `4,270 B` (TBox kept off-prompt) |
 
-- **Reliability & chaos (`6/6` passed):** 16 concurrent SQLite WAL stateless workflows (`8/8` authorized passed, `8/8` unauthorized blocked, `0` isolation leaks), 40-workflow LRU/lock eviction soak (`retained=12/12`), `process`-mode reasoning-bomb hard-kill recovery, live Streamable HTTP crash/cold-restart continuity, SHA-256 tamper rejection, upstream error atomicity, dynamic class injection blocking, and signed HMAC receipt verification.
-- **KG goal planning & anti-poisoning (`5/5` passed):** Across 6 manufacturing maintenance goals, pairing `KnowledgeGraphExtension` with `onto_plan_goal` improves zero-collision first-attempt execution from `0.0%` (`6` gate collisions) to `100.0%` (`0` gate collisions), surfaces unstructured maintenance warnings on `5/6` tasks, blocks `100%` of forged/stale LLM-KG & non-whitelisted CMDB claims, and preserves zero-overhead invariance when unmounted.
+- **Compiled TBox fast OWL engine (`~23×` faster):** `DualCoreTBoxReasoner` pre-compiles static TBox axioms into `CompiledTBoxIndex` (cutting core validation P50 from `92.39 ms` in legacy `owlrl` to `4.04 ms` / `229 req/s`), while transparently falling back to full `owlrl.DeductiveClosure` whenever complex OWL 2 RL constructs (`owl:propertyChainAxiom`, `owl:Restriction`, `owl:sameAs`, etc.) appear. Reproduce with `python examples/benchmark_reasoner.py --engines auto owlrl`.
+- **Reliability & chaos (`6/6` passed):** 16 concurrent SQLite WAL stateless workflows (`8/8` authorized passed, `8/8` unauthorized blocked, `0` isolation leaks, P50 `221.3 ms`), 40-workflow LRU/lock eviction soak (`retained=12/12`), `process`-mode reasoning-bomb hard-kill recovery, live Streamable HTTP crash/cold-restart continuity, SHA-256 tamper rejection, upstream error atomicity, dynamic class injection blocking, and signed HMAC receipt verification.
+- **KG goal planning & anti-poisoning (`5/5` passed):** Across 6 manufacturing maintenance goals, pairing `KnowledgeGraphExtension` with `onto_plan_goal` improves zero-collision first-attempt execution from `0.0%` (`6` gate collisions) to `100.0%` (`0` gate collisions, planning mean `46.88 ms`), surfaces unstructured maintenance warnings on `5/6` tasks, blocks `100%` of forged/stale LLM-KG & non-whitelisted CMDB claims, and preserves zero-overhead invariance when unmounted.
 - **Live LLM evaluation:** Deterministic drivers above measure enforcement invariants and overhead, not probabilistic LLM adherence to `SKILL.md`. To benchmark real models (OpenAI-compatible APIs), run `python benchmarks/llm_eval_runner.py --model <model> --trials 5` or `python examples/kg_react_agent_demo.py --backend openai --model <model>`.
 
 ## Demos and evaluation entry points

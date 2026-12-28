@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import gc
 import json
 import pathlib
 import statistics
@@ -601,8 +602,9 @@ async def _eval_scenarios_for_mode(
     async with Client(lat_server, mode="legacy") as c:
         await c.call_tool("inspect_station_assets", {"station_id": "WS-10A"})
         await c.call_tool("acquire_loto_lock", {"device_id": "TC-402", "operator_id": "OP-1"})
-        # Warmup
+        # Warmup + clear garbage from prior 13 scenarios before timing
         await c.call_tool("reset_controller_firmware", {"device_id": "TC-402", "target_torque_nm": 85.0})
+        gc.collect()
         for _ in range(latency_iterations):
             t0 = time.perf_counter()
             res = await c.call_tool(

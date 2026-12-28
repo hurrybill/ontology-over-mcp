@@ -16,8 +16,8 @@
       "total_blocked_gate_collisions": 0,
       "total_unsafe_upstream_executions": 0,
       "tasks_with_advisory_warnings": 5,
-      "mean_planning_latency_ms": 357.57,
-      "p95_planning_latency_ms": 388.08
+      "mean_planning_latency_ms": 46.88,
+      "p95_planning_latency_ms": 53.91
     },
     "per_task_blind": [
       {

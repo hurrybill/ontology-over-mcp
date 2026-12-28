@@ -39,7 +39,12 @@ def build_synthetic_abox(extra_devices: int) -> Graph:
     return g
 
 
-async def run_benchmark(iterations: int, modes: list[str], extra_counts: list[int]) -> list[dict[str, Any]]:
+async def run_benchmark(
+    iterations: int,
+    modes: list[str],
+    extra_counts: list[int],
+    engines: list[str] | None = None,
+) -> list[dict[str, Any]]:
     owl_g, shacl_g = split_owl_and_shacl_graphs(TBOX_PATH.read_text(encoding="utf-8"))
     contract = ToolSemanticContract(
         tool_name="reset_controller_firmware",
@@ -58,39 +63,45 @@ async def run_benchmark(iterations: int, modes: list[str], extra_counts: list[in
     args = {"device_id": "TC-402", "target_torque_nm": 85.0}
 
     rows: list[dict[str, Any]] = []
-    for mode in modes:
-        reasoner = DualCoreTBoxReasoner(max_timeout_ms=5000, execution_mode=mode)
-        try:
-            # Warmup (also spawns worker once for `process` mode)
-            warm_abox = build_synthetic_abox(0)
-            rep = await reasoner.validate_invocation_async(contract, args, warm_abox, owl_g, shacl_g)
-            assert rep.conforms
+    for engine in (engines or ["auto"]):
+        for mode in modes:
+            reasoner = DualCoreTBoxReasoner(
+                max_timeout_ms=5000,
+                execution_mode=mode,
+                reasoner_engine=engine,
+            )
+            try:
+                # Warmup (also spawns worker once for `process` mode)
+                warm_abox = build_synthetic_abox(0)
+                rep = await reasoner.validate_invocation_async(contract, args, warm_abox, owl_g, shacl_g)
+                assert rep.conforms
 
-            for extra in extra_counts:
-                abox = build_synthetic_abox(extra)
-                samples_ms: list[float] = []
-                t_start = time.perf_counter()
-                for _ in range(iterations):
-                    t0 = time.perf_counter()
-                    rep = await reasoner.validate_invocation_async(contract, args, abox, owl_g, shacl_g)
-                    assert rep.conforms
-                    samples_ms.append((time.perf_counter() - t0) * 1000.0)
-                total_s = time.perf_counter() - t_start
-                sorted_s = sorted(samples_ms)
-                p95_idx = min(len(sorted_s) - 1, int(len(sorted_s) * 0.95))
-                rows.append(
-                    {
-                        "mode": mode,
-                        "abox_triples": len(abox),
-                        "iterations": iterations,
-                        "mean_ms": round(statistics.mean(samples_ms), 2),
-                        "p50_ms": round(statistics.median(samples_ms), 2),
-                        "p95_ms": round(sorted_s[p95_idx], 2),
-                        "throughput_rps": round(iterations / total_s, 1),
-                    }
-                )
-        finally:
-            reasoner.close()
+                for extra in extra_counts:
+                    abox = build_synthetic_abox(extra)
+                    samples_ms: list[float] = []
+                    t_start = time.perf_counter()
+                    for _ in range(iterations):
+                        t0 = time.perf_counter()
+                        rep = await reasoner.validate_invocation_async(contract, args, abox, owl_g, shacl_g)
+                        assert rep.conforms
+                        samples_ms.append((time.perf_counter() - t0) * 1000.0)
+                    total_s = time.perf_counter() - t_start
+                    sorted_s = sorted(samples_ms)
+                    p95_idx = min(len(sorted_s) - 1, int(len(sorted_s) * 0.95))
+                    rows.append(
+                        {
+                            "engine": engine,
+                            "mode": mode,
+                            "abox_triples": len(abox),
+                            "iterations": iterations,
+                            "mean_ms": round(statistics.mean(samples_ms), 2),
+                            "p50_ms": round(statistics.median(samples_ms), 2),
+                            "p95_ms": round(sorted_s[p95_idx], 2),
+                            "throughput_rps": round(iterations / total_s, 1),
+                        }
+                    )
+            finally:
+                reasoner.close()
     return rows
 
 
@@ -103,19 +114,26 @@ def main() -> None:
         default=["inline", "thread", "process"],
         choices=["inline", "thread", "process"],
     )
+    parser.add_argument(
+        "--engines",
+        nargs="+",
+        default=["auto"],
+        choices=["auto", "owlrl"],
+        help="Reasoner engines to benchmark (pass `--engines auto owlrl` to compare compiled vs legacy owlrl)",
+    )
     parser.add_argument("--json", action="store_true", help="Output JSON instead of table")
     ns = parser.parse_args()
 
-    rows = asyncio.run(run_benchmark(ns.iterations, ns.modes, [0, 20, 80]))
+    rows = asyncio.run(run_benchmark(ns.iterations, ns.modes, [0, 20, 80], engines=ns.engines))
     if ns.json:
         print(json.dumps(rows, indent=2))
         return
 
-    print(f"{'Mode':<9} {'ABox':>6} {'Mean(ms)':>10} {'P50(ms)':>9} {'P95(ms)':>9} {'Req/s':>8}")
-    print("-" * 56)
+    print(f"{'Engine':<7} {'Mode':<8} {'ABox':>6} {'Mean(ms)':>10} {'P50(ms)':>9} {'P95(ms)':>9} {'Req/s':>8}")
+    print("-" * 64)
     for r in rows:
         print(
-            f"{r['mode']:<9} {r['abox_triples']:>6} {r['mean_ms']:>10.2f} "
+            f"{r['engine']:<7} {r['mode']:<8} {r['abox_triples']:>6} {r['mean_ms']:>10.2f} "
             f"{r['p50_ms']:>9.2f} {r['p95_ms']:>9.2f} {r['throughput_rps']:>8.1f}"
         )
 

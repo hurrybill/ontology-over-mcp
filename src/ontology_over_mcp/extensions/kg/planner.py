@@ -16,7 +16,6 @@ import asyncio
 import time
 from typing import Any, Sequence
 
-import owlrl
 from rdflib import BNode, Graph, Namespace, OWL, RDF, RDFS, URIRef
 from rdflib.collection import Collection
 
@@ -169,11 +168,11 @@ class OntologyQueryPlanner:
             working.bind(prefix, ns)
         for t in owl_tbox:
             working.add(t)
-        for t in live_abox:
+        abox_triples = list(live_abox) + list(curated_graph)
+        for t in abox_triples:
             working.add(t)
-        for t in curated_graph:
-            working.add(t)
-        owlrl.DeductiveClosure(owlrl.OWLRL_Semantics).expand(working)
+        reasoner: DualCoreTBoxReasoner = self.provider.middleware.reasoner
+        reasoner.expand_closure(working, owl_tbox, abox_triples=abox_triples)
         return working
 
     async def describe_schema(
