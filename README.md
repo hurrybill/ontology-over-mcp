@@ -6,7 +6,7 @@ In the [local demo](examples/proxy/stdio_check.py), the proxy rejects `reset_con
 
 This is an independent Python prototype by **Rovyx ([@hurrybill](https://github.com/hurrybill))**. It uses FastMCP middleware, OWL 2 RL inference and SHACL validation to check preconditions against facts returned by earlier tool calls. The data, lock and device are simulated. No model or equipment is required.
 
-[中文使用指南](docs/PROXY-CLI-GUIDE.md) · [Rust 加速内核指南](docs/RUST-BACKEND.md) · [KG 扩展与 Agent 演示](docs/KG-EXTENSION-GUIDE.md) · [测评与可靠性报告](docs/EVALUATION.md) · [Design proposal in Chinese](docs/SEP-ontology-over-mcp.md) · [English discussion draft](docs/SEP-Discussion-Ontology-Extension.md) · [Apache 2.0](LICENSE)
+[中文使用指南](docs/PROXY-CLI-GUIDE.md) · [智能家居 IoT 产品演示](docs/SMART-HOME-IOT-DEMO.md) · [Rust 加速内核指南](docs/RUST-BACKEND.md) · [KG 扩展与 Agent 演示](docs/KG-EXTENSION-GUIDE.md) · [测评与可靠性报告](docs/EVALUATION.md) · [Design proposal in Chinese](docs/SEP-ontology-over-mcp.md) · [English discussion draft](docs/SEP-Discussion-Ontology-Extension.md) · [Apache 2.0](LICENSE)
 
 ## Run it locally
 
@@ -91,7 +91,8 @@ See the [KG Extension & Agent Guide](docs/KG-EXTENSION-GUIDE.md), [examples/kg_r
 python -m unittest discover -s tests -v
 cargo test --manifest-path rust/Cargo.toml -p ontology-core
 
-# Demonstration demos (native SDK, zero-intrusion proxy, stateless HTTP/SQLite lifecycle, K8s drain, KG + ReAct/Plan-and-Execute Agent)
+# Demonstration demos (Smart Home IoT flagship, native SDK, zero-intrusion proxy, stateless HTTP/SQLite lifecycle, K8s drain, KG + ReAct/Plan-and-Execute Agent)
+python examples/smart_home/smart_home_product_demo.py
 python examples/manufacturing_self_healing_demo.py
 python examples/proxy/proxy_zero_intrusion_demo.py
 python examples/stateless_lifecycle_demo.py
@@ -107,7 +108,8 @@ python benchmarks/eval_kg_goal_reliability.py
 python benchmarks/run_all.py
 python benchmarks/llm_eval_runner.py --dry-run
 
-# Offline CLI config validation (core proxy & KG-extended proxy)
+# Offline CLI config validation (Smart Home IoT proxy, core MES proxy & KG-extended proxy)
+onto-mcp-proxy validate -c examples/smart_home/smart_home_proxy_config.json --json
 onto-mcp-proxy validate -c examples/proxy/mes_proxy_config.json --json
 onto-mcp-proxy validate -c examples/kg/mes_kg_proxy_config.json --json
 ```

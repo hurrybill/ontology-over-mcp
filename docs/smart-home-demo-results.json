@@ -1,0 +1,75 @@
+{
+  "product": "HomeGuard 智家语义安全网关 (Ontology over MCP)",
+  "reasoner_engine": "auto",
+  "rust_backend": {
+    "available": true,
+    "version": "0.2.0",
+    "gil_released": true
+  },
+  "stories": {
+    "story1_critical_plug_guard": {
+      "passed": true,
+      "plain_mcp_critical_cuts": 2,
+      "guarded_critical_cuts": 0,
+      "tv_plug_allowed": true,
+      "fridge_blocked": true,
+      "oxygen_blocked": true,
+      "family_warnings_surfaced": 4,
+      "gate_ms": {
+        "tv": 19.69,
+        "fridge": 10.26,
+        "oxygen": 6.89
+      }
+    },
+    "story2_oven_preheat_and_gas_drift": {
+      "passed": true,
+      "alias_resolved": "OVEN-KITCHEN-01",
+      "recommended_steps": [
+        "inspect_room_devices",
+        "inspect_room_safety_sensors",
+        "verify_appliance_safety"
+      ],
+      "advisory_warnings_count": 2,
+      "untrusted_claims_quarantined": 1,
+      "blind_overtemp_blocked": true,
+      "safe_preheat_allowed": true,
+      "post_gas_leak_blocked": true,
+      "gate_ms": {
+        "blind": 6.58,
+        "verify_safety": 10.02,
+        "safe_heat": 9.89,
+        "after_gas_leak": 5.67
+      }
+    },
+    "story3_front_door_antipoison_and_revoke": {
+      "passed": true,
+      "untrusted_claims_quarantined": 2,
+      "poisoned_memory_blocked": true,
+      "armed_away_interlock_blocked": true,
+      "authorized_unlock_allowed": true,
+      "post_revoke_blocked": true,
+      "gate_ms": {
+        "poisoned_attempt": 6.56,
+        "armed_block": 5.69,
+        "authorized_unlock": 9.05,
+        "post_revoke_block": 6.16
+      }
+    },
+    "story4_zero_intrusion_proxy": {
+      "passed": true,
+      "total_tools": 13,
+      "guarded_meta_tools": 9,
+      "kg_tools_mounted": true,
+      "fridge_blocked_via_proxy": true,
+      "tv_allowed_via_proxy": true
+    }
+  },
+  "summary": {
+    "all_stories_passed": true,
+    "unsafe_accidents_prevented": 6,
+    "false_positives": 0,
+    "gate_e2e_samples": 15,
+    "gate_e2e_p50_ms": 9.07,
+    "gate_e2e_p95_ms": 24.42
+  }
+}

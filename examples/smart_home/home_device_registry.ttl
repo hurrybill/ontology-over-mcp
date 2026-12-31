@@ -1,0 +1,61 @@
+@prefix ent:  <urn:mcp:session:entity:> .
+@prefix home: <http://example.org/ontology-over-mcp/smart-home#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# ==============================================================================
+# Curated Smart Home Device Topology (Matter / Home Assistant Device Registry)
+# Trust Tier: curated_kg
+# Only structural predicates (rdf:type, home:locatedInRoom) are whitelisted
+# into strict SHACL gating. Cached sensor states (smokeGasState, alarmMode) are
+# intentionally NOT whitelisted so stale snapshots can never bypass live checks!
+# ==============================================================================
+
+ent:ROOM-KITCHEN
+    a home:Room ;
+    rdfs:label "开放式厨房" ;
+    home:smokeGasState "NORMAL"^^xsd:string .
+
+ent:ROOM-LIVING
+    a home:Room ;
+    rdfs:label "主客厅" ;
+    home:smokeGasState "NORMAL"^^xsd:string .
+
+ent:ROOM-BEDROOM
+    a home:Room ;
+    rdfs:label "长辈主卧" .
+
+ent:ROOM-ENTRY
+    a home:Room ;
+    rdfs:label "入户玄关" .
+
+ent:OVEN-KITCHEN-01
+    a home:SmartOven ;
+    home:locatedInRoom ent:ROOM-KITCHEN ;
+    rdfs:label "厨房嵌入式智能烤箱（西门子 iQ700）" .
+
+ent:PLUG-FRIDGE-01
+    a home:RefrigeratorPlug ;
+    home:locatedInRoom ent:ROOM-KITCHEN ;
+    rdfs:label "厨房双开门冰箱专用计量插座" .
+
+ent:PLUG-TV-01
+    a home:EntertainmentPlug ;
+    home:locatedInRoom ent:ROOM-LIVING ;
+    rdfs:label "客厅电视与游戏主机排插" .
+
+ent:HEATER-LIVING-01
+    a home:ElectricSpaceHeater ;
+    home:locatedInRoom ent:ROOM-LIVING ;
+    rdfs:label "客厅石墨烯踢脚线电暖器" .
+
+ent:PLUG-OXYGEN-01
+    a home:MedicalOxygenPlug ;
+    home:locatedInRoom ent:ROOM-BEDROOM ;
+    rdfs:label "主卧爷爷夜间制氧机维生插座" .
+
+ent:LOCK-FRONT-01
+    a home:FrontDoorSmartLock ;
+    home:locatedInRoom ent:ROOM-ENTRY ;
+    home:alarmMode "DISARMED"^^xsd:string ;
+    rdfs:label "玄关 3D 结构光智能入户门锁" .

@@ -1,0 +1,247 @@
+@prefix home: <http://example.org/ontology-over-mcp/smart-home#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# ==============================================================================
+# Smart Home IoT Semantic Guardrail TBox (HomeGuard OS / 智家语义安全本体)
+# Pure W3C OWL 2 RL + SHACL Core (100% compatible with GIL-free Rust kernel)
+# ==============================================================================
+
+home:SmartHomeSafetyOntology a owl:Ontology ;
+    rdfs:label "HomeGuard Smart Home IoT Safety TBox" ;
+    rdfs:comment "Defines smart-home device taxonomy, life-critical load disjointness, smoke/gas safety paths, and visitor unlock preconditions." .
+
+# --- 1. Spatial & Device Taxonomy (OWL 2 RL Class Hierarchy) ---
+
+home:Room a owl:Class ;
+    rdfs:label "家庭房间空间" .
+
+home:SmartDevice a owl:Class ;
+    rdfs:label "智能家居设备" .
+
+home:HighPowerHeatingAppliance a owl:Class ;
+    rdfs:subClassOf home:SmartDevice ;
+    rdfs:label "大功率加热电器" .
+
+home:SmartOven a owl:Class ;
+    rdfs:subClassOf home:HighPowerHeatingAppliance ;
+    rdfs:label "智能嵌入式烤箱" .
+
+home:ElectricSpaceHeater a owl:Class ;
+    rdfs:subClassOf home:HighPowerHeatingAppliance ;
+    rdfs:label "智能电暖器" .
+
+home:SmartPlug a owl:Class ;
+    rdfs:subClassOf home:SmartDevice ;
+    rdfs:label "智能计量插座" .
+
+home:CriticalPowerDevice a owl:Class ;
+    rdfs:subClassOf home:SmartPlug ;
+    owl:disjointWith home:NonEssentialPlug ;
+    rdfs:label "生命/冷链关键电源负载（严禁一键断电）" .
+
+home:RefrigeratorPlug a owl:Class ;
+    rdfs:subClassOf home:CriticalPowerDevice ;
+    rdfs:label "冰箱冷链专用插座" .
+
+home:MedicalOxygenPlug a owl:Class ;
+    rdfs:subClassOf home:CriticalPowerDevice ;
+    rdfs:label "家用制氧机维生插座" .
+
+home:NonEssentialPlug a owl:Class ;
+    rdfs:subClassOf home:SmartPlug ;
+    owl:disjointWith home:CriticalPowerDevice ;
+    rdfs:label "非关键可断电负载插座" .
+
+home:EntertainmentPlug a owl:Class ;
+    rdfs:subClassOf home:NonEssentialPlug ;
+    rdfs:label "客厅影音娱乐插座" .
+
+home:EntryAccessPoint a owl:Class ;
+    rdfs:subClassOf home:SmartDevice ;
+    rdfs:label "家庭入户门禁设备" .
+
+home:FrontDoorSmartLock a owl:Class ;
+    rdfs:subClassOf home:EntryAccessPoint ;
+    rdfs:label "玄关智能入户门锁" .
+
+home:GarageDoorController a owl:Class ;
+    rdfs:subClassOf home:EntryAccessPoint ;
+    rdfs:label "车库门控制器" .
+
+# --- 2. Ephemeral Safety Evidence & Authorization Classes ---
+
+home:ApplianceSafetyCheck a owl:Class ;
+    rdfs:label "电器防空烧/门锁安全巡检凭据" .
+
+home:OwnerUnlockApproval a owl:Class ;
+    rdfs:label "户主一次性远程开锁授权凭据" .
+
+home:FamilyManualNote a owl:Class ;
+    rdfs:label "家庭备忘录/电器说明书条目" .
+
+# --- 3. Object & Datatype Properties (with owl:inverseOf) ---
+
+home:locatedInRoom a owl:ObjectProperty ;
+    rdfs:domain home:SmartDevice ;
+    rdfs:range home:Room ;
+    owl:inverseOf home:containsDevice .
+
+home:containsDevice a owl:ObjectProperty ;
+    rdfs:domain home:Room ;
+    rdfs:range home:SmartDevice ;
+    owl:inverseOf home:locatedInRoom .
+
+home:verifiesAppliance a owl:ObjectProperty ;
+    rdfs:domain home:ApplianceSafetyCheck ;
+    rdfs:range home:HighPowerHeatingAppliance ;
+    owl:inverseOf home:hasSafetyCheck .
+
+home:hasSafetyCheck a owl:ObjectProperty ;
+    rdfs:domain home:HighPowerHeatingAppliance ;
+    rdfs:range home:ApplianceSafetyCheck ;
+    owl:inverseOf home:verifiesAppliance .
+
+home:approvesUnlock a owl:ObjectProperty ;
+    rdfs:domain home:OwnerUnlockApproval ;
+    rdfs:range home:EntryAccessPoint ;
+    owl:inverseOf home:hasOwnerApproval .
+
+home:hasOwnerApproval a owl:ObjectProperty ;
+    rdfs:domain home:EntryAccessPoint ;
+    rdfs:range home:OwnerUnlockApproval ;
+    owl:inverseOf home:approvesUnlock .
+
+home:relatedManual a owl:ObjectProperty .
+
+home:smokeGasState a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+home:alarmMode a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+home:powerState a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+home:targetTempC a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal .
+
+home:safetyNote a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+home:familyReminder a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+# --- 4. Invocation Marker Classes ---
+
+home:CutPlugPowerInvocation a owl:Class .
+home:VerifyApplianceSafetyInvocation a owl:Class .
+home:StartHeatingInvocation a owl:Class .
+home:VerifyVisitorInvocation a owl:Class .
+home:DisarmAlarmInvocation a owl:Class .
+home:UnlockDoorInvocation a owl:Class .
+
+home:targetDevice a owl:ObjectProperty .
+
+# ==============================================================================
+# 5. W3C SHACL Core Closed-World Precondition Guardrails
+# ==============================================================================
+
+# Guardrail 1: Cut Smart Plug Power (Blocks Refrigerator / Medical Oxygen plugs!)
+home:CutPlugPowerPreconditionShape a sh:NodeShape ;
+    sh:targetClass home:CutPlugPowerInvocation ;
+    sh:property [
+        sh:path home:targetDevice ;
+        sh:minCount 1 ;
+        sh:class home:SmartPlug ;
+        sh:message "【设备类型校验】目标不是已核验的智能插座（SmartPlug），请先调用 inspect_room_devices 巡检房间设备。" ;
+    ] ;
+    sh:property [
+        sh:path home:targetDevice ;
+        sh:not [ sh:class home:CriticalPowerDevice ] ;
+        sh:message "【关键电源保护】禁止对冰箱冷链、制氧机等 CriticalPowerDevice 关键负载执行远程断电！" ;
+    ] .
+
+# Guardrail 2: Verify Appliance Safety (Requires known HighPowerHeatingAppliance)
+home:VerifyApplianceSafetyPreconditionShape a sh:NodeShape ;
+    sh:targetClass home:VerifyApplianceSafetyInvocation ;
+    sh:property [
+        sh:path home:targetDevice ;
+        sh:minCount 1 ;
+        sh:class home:HighPowerHeatingAppliance ;
+        sh:message "【设备类型校验】仅可对大功率加热电器（HighPowerHeatingAppliance）执行安全门锁与防遮挡核验，请先巡检房间设备。" ;
+    ] .
+
+# Guardrail 3: Start High-Power Heating Appliance (Oven / Space Heater)
+home:StartHeatingPreconditionShape a sh:NodeShape ;
+    sh:targetClass home:StartHeatingInvocation ;
+    sh:property [
+        sh:path home:targetDevice ;
+        sh:minCount 1 ;
+        sh:class home:HighPowerHeatingAppliance ;
+        sh:message "【实体/类型拦截】目标不是已确认的大功率加热电器（如智能烤箱/电暖器），禁止下发加热指令。" ;
+    ] ;
+    sh:property [
+        sh:path ( home:targetDevice home:locatedInRoom home:smokeGasState ) ;
+        sh:minCount 1 ;
+        sh:hasValue "NORMAL"^^xsd:string ;
+        sh:message "【烟感/燃气安全门禁】目标房间尚未完成实时烟感/燃气巡检，或当前存在燃气/烟雾告警（非 NORMAL），严禁远程启动加热！" ;
+    ] ;
+    sh:property [
+        sh:path ( home:targetDevice home:hasSafetyCheck ) ;
+        sh:minCount 1 ;
+        sh:class home:ApplianceSafetyCheck ;
+        sh:message "【防空烧安全门禁】远程加热前必须先调用 verify_appliance_safety 确认炉门闭合且腔内无易燃遮挡物。" ;
+    ] ;
+    sh:property [
+        sh:path home:targetTempC ;
+        sh:minCount 1 ;
+        sh:minInclusive 40.0 ;
+        sh:maxInclusive 230.0 ;
+        sh:message "【温度包络门禁】远程预热目标温度越界，必须严格控制在 40.0°C ~ 230.0°C 安全范围内。" ;
+    ] .
+
+# Guardrail 4: Verify Visitor Identity (Requires EntryAccessPoint)
+home:VerifyVisitorPreconditionShape a sh:NodeShape ;
+    sh:targetClass home:VerifyVisitorInvocation ;
+    sh:property [
+        sh:path home:targetDevice ;
+        sh:minCount 1 ;
+        sh:class home:EntryAccessPoint ;
+        sh:message "【门禁类型校验】目标不是入户门禁设备（EntryAccessPoint），请先调用 inspect_room_devices 巡检玄关。" ;
+    ] .
+
+# Guardrail 5: Disarm Entry Alarm (Requires EntryAccessPoint)
+home:DisarmAlarmPreconditionShape a sh:NodeShape ;
+    sh:targetClass home:DisarmAlarmInvocation ;
+    sh:property [
+        sh:path home:targetDevice ;
+        sh:minCount 1 ;
+        sh:class home:EntryAccessPoint ;
+        sh:message "【门禁类型校验】目标不是入户门禁设备（EntryAccessPoint），无法执行撤防。" ;
+    ] .
+
+# Guardrail 6: Unlock Entry Door (EntryAccessPoint + Disarmed Alarm + Inverse OwnerApproval)
+home:UnlockDoorPreconditionShape a sh:NodeShape ;
+    sh:targetClass home:UnlockDoorInvocation ;
+    sh:property [
+        sh:path home:targetDevice ;
+        sh:minCount 1 ;
+        sh:class home:EntryAccessPoint ;
+        sh:message "【门禁类型拦截】目标不是已核验的入户门锁（EntryAccessPoint），请先巡检玄关设备。" ;
+    ] ;
+    sh:property [
+        sh:path ( home:targetDevice home:alarmMode ) ;
+        sh:minCount 1 ;
+        sh:hasValue "DISARMED"^^xsd:string ;
+        sh:message "【离家安防联动门禁】玄关当前处于布防状态（非 DISARMED），禁止直接远程开锁，请先调用 disarm_entry_alarm 临时撤防。" ;
+    ] ;
+    sh:property [
+        sh:path ( home:targetDevice home:hasOwnerApproval ) ;
+        sh:minCount 1 ;
+        sh:class home:OwnerUnlockApproval ;
+        sh:message "【访客强鉴权门禁】缺少有效的户主一次性开锁授权凭据（或授权已撤销/过期），请先调用 verify_visitor_identity 完成门铃核验与授权。" ;
+    ] .
