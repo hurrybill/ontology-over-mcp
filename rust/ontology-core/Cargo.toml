@@ -1,0 +1,11 @@
+[package]
+name = "ontology-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust OWL 2 RL incremental closure and SHACL Core precondition validator (WASM/C-ABI/PyO3 ready)"
+
+[dependencies]
+regex = "1.11"
+serde = { version = "1.0", features = ["derive"] }

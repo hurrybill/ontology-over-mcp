@@ -108,6 +108,8 @@ __all__ = [
     "build_proxy_server",
     "DualCoreTBoxReasoner",
     "ValidationReport",
+    "is_rust_available",
+    "rust_backend_info",
     "OntologyOverMCPMiddleware",
     "OntologyProvider",
     "EphemeralSessionState",
@@ -129,6 +131,7 @@ if TYPE_CHECKING:
     from .middleware import OntologyOverMCPMiddleware
     from .provider import OntologyProvider
     from .reasoner import DualCoreTBoxReasoner, ValidationReport
+    from .rust_backend import is_rust_available, rust_backend_info
     from .store import (
         EphemeralSessionState,
         InMemoryWorkflowStore,
@@ -164,6 +167,10 @@ def __getattr__(name: str) -> Any:
         from . import reasoner
 
         return getattr(reasoner, name)
+    if name in ("is_rust_available", "rust_backend_info"):
+        from . import rust_backend
+
+        return getattr(rust_backend, name)
     if name == "OntologyOverMCPMiddleware":
         from .middleware import OntologyOverMCPMiddleware
 

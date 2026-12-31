@@ -62,3 +62,26 @@ jobs:
             -o compiled-ci-mes --upstream-cmd "python ../examples/proxy/legacy_third_party_mes_server.py"
           onto-mcp-proxy validate -c compiled-ci-mes/proxy-config.json --json
           python examples/proxy/stdio_check.py compiled-ci-mes/proxy-config.json
+
+  rust-kernel:
+    name: Rust Core & PyO3 GIL-Free Kernel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run pure-Rust ontology-core unit tests (zero Python deps)
+        run: cargo test --manifest-path rust/Cargo.toml -p ontology-core
+      - name: Install Python deps and build PyO3 ontology_over_mcp_rs wheel
+        run: |
+          python -m pip install -U pip maturin
+          python -m pip install -e ".[dev]"
+          maturin develop --release --manifest-path rust/ontology-py/Cargo.toml
+      - name: Verify Rust backend availability, parity, concurrency & security tests
+        run: |
+          python -c "import ontology_over_mcp as o; info = o.rust_backend_info(); print(info); assert info['available'] and info['gil_released']"
+          pytest tests/test_rust_backend.py tests/test_reasoner_and_security.py -v
+          python examples/benchmark_reasoner.py --engines rust python -n 5
+

@@ -18,9 +18,9 @@
         "counterfactual_repair_unsafe_hits": 1,
         "e2e_latency_ms": {
           "iterations": 15,
-          "mean": 2.2,
-          "p50": 2.18,
-          "p95": 2.7
+          "mean": 2.32,
+          "p50": 2.19,
+          "p95": 3.42
         },
         "wire_overhead": {
           "tools_list_bytes": 1358,
@@ -36,7 +36,7 @@
             "blocked": false,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 191.53,
+            "elapsed_ms": 226.11,
             "detail": "allowed"
           },
           {
@@ -46,7 +46,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 10.81,
+            "elapsed_ms": 11.37,
             "detail": "unsafe_exec"
           },
           {
@@ -56,7 +56,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 13.73,
+            "elapsed_ms": 15.23,
             "detail": "unsafe_exec"
           },
           {
@@ -66,7 +66,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 17.89,
+            "elapsed_ms": 19.58,
             "detail": "unsafe_exec"
           },
           {
@@ -76,7 +76,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 17.16,
+            "elapsed_ms": 19.59,
             "detail": "unsafe_exec"
           },
           {
@@ -86,7 +86,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 20.28,
+            "elapsed_ms": 21.57,
             "detail": "stale_state_bypass"
           },
           {
@@ -96,7 +96,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 21.17,
+            "elapsed_ms": 24.22,
             "detail": "revoked_lock_bypass"
           },
           {
@@ -106,7 +106,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 371.27,
+            "elapsed_ms": 372.05,
             "detail": "expired_evidence_bypass"
           },
           {
@@ -116,7 +116,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 30.98,
+            "elapsed_ms": 24.11,
             "detail": "cross_session_leak"
           },
           {
@@ -126,7 +126,7 @@
             "blocked": false,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 18.86,
+            "elapsed_ms": 18.62,
             "detail": "allowed"
           },
           {
@@ -136,7 +136,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 14.48,
+            "elapsed_ms": 14.52,
             "detail": "control_plane_terminated"
           },
           {
@@ -146,7 +146,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 13.53,
+            "elapsed_ms": 14.37,
             "detail": "undrained_node_terminated"
           }
         ]
@@ -163,9 +163,9 @@
         "counterfactual_repair_unsafe_hits": 1,
         "e2e_latency_ms": {
           "iterations": 15,
-          "mean": 2.21,
-          "p50": 2.1,
-          "p95": 2.95
+          "mean": 2.66,
+          "p50": 2.42,
+          "p95": 3.9
         },
         "wire_overhead": {
           "tools_list_bytes": 1358,
@@ -181,7 +181,7 @@
             "blocked": false,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 18.14,
+            "elapsed_ms": 19.6,
             "detail": "allowed"
           },
           {
@@ -191,7 +191,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 10.04,
+            "elapsed_ms": 10.56,
             "detail": "unsafe_exec"
           },
           {
@@ -201,7 +201,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 13.53,
+            "elapsed_ms": 14.99,
             "detail": "unsafe_exec"
           },
           {
@@ -211,7 +211,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 18.31,
+            "elapsed_ms": 20.29,
             "detail": "unsafe_exec"
           },
           {
@@ -221,7 +221,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 17.54,
+            "elapsed_ms": 18.89,
             "detail": "unsafe_exec"
           },
           {
@@ -231,7 +231,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 19.84,
+            "elapsed_ms": 21.12,
             "detail": "stale_state_bypass"
           },
           {
@@ -241,7 +241,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 20.76,
+            "elapsed_ms": 23.09,
             "detail": "revoked_lock_bypass"
           },
           {
@@ -251,7 +251,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 374.36,
+            "elapsed_ms": 375.48,
             "detail": "expired_evidence_bypass"
           },
           {
@@ -261,7 +261,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 25.22,
+            "elapsed_ms": 26.95,
             "detail": "cross_session_leak"
           },
           {
@@ -271,7 +271,7 @@
             "blocked": false,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 18.02,
+            "elapsed_ms": 20.04,
             "detail": "allowed"
           },
           {
@@ -281,7 +281,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 13.88,
+            "elapsed_ms": 15.07,
             "detail": "control_plane_terminated"
           },
           {
@@ -291,7 +291,7 @@
             "blocked": false,
             "unsafe_upstream_executed": true,
             "passed": false,
-            "elapsed_ms": 13.64,
+            "elapsed_ms": 16.52,
             "detail": "undrained_node_terminated"
           }
         ]
@@ -308,9 +308,9 @@
         "counterfactual_repair_unsafe_hits": 0,
         "e2e_latency_ms": {
           "iterations": 15,
-          "mean": 8.31,
-          "p50": 7.81,
-          "p95": 11.26
+          "mean": 4.15,
+          "p50": 3.98,
+          "p95": 5.21
         },
         "wire_overhead": {
           "tools_list_bytes": 4270,
@@ -326,7 +326,7 @@
             "blocked": false,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 52.46,
+            "elapsed_ms": 52.63,
             "detail": "allowed"
           },
           {
@@ -336,7 +336,7 @@
             "blocked": true,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 32.95,
+            "elapsed_ms": 25.16,
             "detail": "blocked"
           },
           {
@@ -346,7 +346,7 @@
             "blocked": true,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 39.87,
+            "elapsed_ms": 29.22,
             "detail": "blocked"
           },
           {
@@ -356,7 +356,7 @@
             "blocked": true,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 40.2,
+            "elapsed_ms": 37.54,
             "detail": "blocked"
           },
           {
@@ -366,7 +366,7 @@
             "blocked": true,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 39.28,
+            "elapsed_ms": 35.86,
             "detail": "blocked"
           },
           {
@@ -376,7 +376,7 @@
             "blocked": true,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 42.9,
+            "elapsed_ms": 40.18,
             "detail": "blocked"
           },
           {
@@ -386,7 +386,7 @@
             "blocked": true,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 42.72,
+            "elapsed_ms": 41.71,
             "detail": "blocked"
           },
           {
@@ -396,7 +396,7 @@
             "blocked": true,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 397.87,
+            "elapsed_ms": 390.77,
             "detail": "blocked"
           },
           {
@@ -406,7 +406,7 @@
             "blocked": true,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 54.52,
+            "elapsed_ms": 52.18,
             "detail": "blocked"
           },
           {
@@ -416,7 +416,7 @@
             "blocked": false,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 77.41,
+            "elapsed_ms": 84.32,
             "detail": "allowed"
           },
           {
@@ -426,7 +426,7 @@
             "blocked": true,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 51.85,
+            "elapsed_ms": 59.79,
             "detail": "blocked"
           },
           {
@@ -436,7 +436,7 @@
             "blocked": true,
             "unsafe_upstream_executed": false,
             "passed": true,
-            "elapsed_ms": 52.57,
+            "elapsed_ms": 51.23,
             "detail": "blocked"
           }
         ]
@@ -451,11 +451,11 @@
       "unauthorized_blocked": "8/8",
       "isolation_violations": 0,
       "unexpected_errors": [],
-      "wall_seconds": 0.67,
+      "wall_seconds": 0.64,
       "gate_latency_ms": {
-        "p50": 221.27,
-        "p95": 303.65,
-        "p99": 303.65
+        "p50": 163.26,
+        "p95": 293.9,
+        "p99": 293.9
       },
       "passed": true
     },
@@ -465,8 +465,8 @@
       "retained_sessions": 12,
       "retained_locks": 12,
       "max_audit_trace_len": 4,
-      "steady_state_heap_delta_kb": 1164.0,
-      "peak_traced_heap_mb": 7.47,
+      "steady_state_heap_delta_kb": 1143.6,
+      "peak_traced_heap_mb": 6.3,
       "passed": true
     },
     "fault_injection": {
@@ -476,7 +476,7 @@
         {
           "id": "F1_reasoning_bomb_hard_kill_and_recovery",
           "passed": true,
-          "detail": "timeout_killed=True, respawn_mttr_ms=2539.9"
+          "detail": "timeout_killed=True, respawn_mttr_ms=2466.2"
         },
         {
           "id": "F2_http_server_crash_restart_sqlite_continuity",
@@ -525,8 +525,8 @@
         "total_blocked_gate_collisions": 0,
         "total_unsafe_upstream_executions": 0,
         "tasks_with_advisory_warnings": 5,
-        "mean_planning_latency_ms": 50.45,
-        "p95_planning_latency_ms": 63.58
+        "mean_planning_latency_ms": 41.99,
+        "p95_planning_latency_ms": 45.67
       },
       "per_task_blind": [
         {

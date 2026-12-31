@@ -1,0 +1,15 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "ontology-over-mcp-rs"
+version = "0.2.0"
+description = "Optional GIL-free Rust OWL 2 RL + SHACL Core acceleration kernel for ontology-over-mcp"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+
+[tool.maturin]
+module-name = "ontology_over_mcp_rs"
+bindings = "pyo3"
+manifest-path = "Cargo.toml"

@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = [
+    "ontology-core",
+    "ontology-py",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/hurrybill/ontology-over-mcp"

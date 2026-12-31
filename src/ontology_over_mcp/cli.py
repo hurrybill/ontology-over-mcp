@@ -213,6 +213,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
             session_ttl_seconds=args.session_ttl,
             default_fact_ttl_seconds=args.fact_ttl,
             reasoner_mode=args.reasoner_mode,
+            reasoner_engine=args.reasoner_engine,
             locale=args.locale,
             audit_include_args=False if args.redact_args else None,
             audit_hash_session_id=True if args.hash_session_id else None,
@@ -226,6 +227,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         f"(origin={cfg.origin_id}, transport={args.transport}, "
         f"ontologies={len(cfg.ontologies)}, guarded_tools={len(provider.contracts)}, "
         f"reasoner_mode={provider.middleware.reasoner.execution_mode}, "
+        f"reasoner_engine={provider.middleware.reasoner.reasoner_engine}, "
         f"locale={provider.middleware.reasoner.locale})",
         file=sys.stderr,
     )
@@ -298,6 +300,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=None,
         choices=["thread", "process", "inline"],
         help="Reasoning isolation mode (default: thread; 'process' uses killable subprocess timeout)",
+    )
+    p_srv.add_argument(
+        "--reasoner-engine",
+        default=None,
+        choices=["auto", "rust", "python", "owlrl"],
+        help="Reasoning backend engine (default: auto = Rust GIL-free kernel -> Python compiled -> owlrl)",
     )
     p_srv.add_argument("--locale", default=None, choices=["zh", "en"], help="Diagnostic error language (default: zh)")
     p_srv.add_argument("--redact-args", action="store_true", help="Omit raw tool argument values from JSONL audit logs")

@@ -118,8 +118,8 @@ def main() -> None:
         "--engines",
         nargs="+",
         default=["auto"],
-        choices=["auto", "owlrl"],
-        help="Reasoner engines to benchmark (pass `--engines auto owlrl` to compare compiled vs legacy owlrl)",
+        choices=["auto", "rust", "python", "owlrl"],
+        help="Reasoner engines to benchmark (e.g. `--engines rust python owlrl`)",
     )
     parser.add_argument("--json", action="store_true", help="Output JSON instead of table")
     ns = parser.parse_args()

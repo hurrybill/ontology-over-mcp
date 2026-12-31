@@ -41,7 +41,7 @@ python examples/proxy/stdio_check.py compiled-mes/proxy-config.json
 - `onto-mcp-proxy serve -c examples/proxy/mes_proxy_config.json` 默认以 `stdio` 启动，启动信息走标准错误流。`--audit-log` 将日志以非阻塞异步方式追加到 JSONL 文件，内置常见敏感键脱敏，并支持 `--redact-args`（仅记录参数键名）与 `--hash-session-id`（哈希会话标识）。
 - 传统有状态客户端可用 `Client(..., mode="legacy")`。现代无状态 MCP / Streamable HTTP 可启用 `-t streamable-http --stateless-http --state-db ./workflows.sqlite`，并通过请求 `_meta["io.github.hurrybill.ontology/workflowId"]`、`X-Ontology-Workflow-Id` 请求头或服务端 HMAC-SHA256 签名凭据（`WorkflowReceiptCodec`）在跨请求/跨进程间延续工作流事实。
 - 单值字面量属性默认启用覆盖更新（`cardinality="replace"`），工具契约支持声明式撤销（`retracts`）与逐事实过期（`--fact-ttl` / `emits.ttl_seconds`），会话存储内置空闲 TTL 与 LRU 淘汰（`--session-ttl`）。
-- 推理默认运行在后台线程（`--reasoner-mode thread`）避免阻塞异步事件循环；需要可强制中断的超时熔断时可切换为 `--reasoner-mode process`（独立 `spawn` 子进程超时强杀），也可通过 `--locale en` 切换英文诊断输出。
+- 推理默认运行在后台线程（`--reasoner-mode thread`）避免阻塞异步事件循环；需要可强制中断的超时熔断时可切换为 `--reasoner-mode process`（独立 `spawn` 子进程超时强杀），也可通过 `--reasoner-engine auto|rust|python|owlrl` 显式指定推理引擎（安装可选 Rust 无 GIL 内核后默认优先走 Rust，详见 [Rust 加速内核指南](RUST-BACKEND.md)）及 `--locale en` 切换英文诊断输出。
 - 工具必须有对应契约才会被检查。上游仍需执行授权、实时状态检查及实际的设备保护。可在 `ontologies[]` 中通过 `sha256` 固定外部预期摘要以防止本地规则文件被篡改。
 - **可插拔扩展组件（`extensions`）**：可在 `proxy-config.json` 中通过 `"extensions": {"kg": {...}}` 按需挂载外接知识图谱与本体规划扩展（示例见 [`examples/kg/mes_kg_proxy_config.json`](../examples/kg/mes_kg_proxy_config.json)，完整用法与 ReAct / Plan-and-Execute Agent 演示见 [知识图谱扩展指南](KG-EXTENSION-GUIDE.md)）；未配置时核心代理保持零额外工具与零额外开销。
 - [中文设计稿](SEP-ontology-over-mcp.md)和[英文讨论稿](SEP-Discussion-Ontology-Extension.md)描述了可能的扩展方式，尚未进入 MCP 正式提案流程。

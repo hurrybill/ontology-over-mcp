@@ -689,7 +689,17 @@ class _IsolatedReasonerWorker:
 
 
 class DualCoreTBoxReasoner:
-    """Executes OWL 2 RL closure + SHACL Core gating on candidate tool calls."""
+    """
+    Executes OWL 2 RL closure + SHACL Core gating on candidate tool calls.
+
+    Engine priority in `reasoner_engine="auto"` mode:
+    1. Optional GIL-free Rust kernel (`ontology_over_mcp_rs`) when installed and both
+       TBox + SHACL shapes fall within its exact-semantics subset.
+    2. Pre-compiled pure-Python `CompiledTBoxIndex` + `pyshacl` when Rust is unavailable
+       or SHACL uses advanced constructs (`sh:sparql`, complex property paths, etc.).
+    3. Full `owlrl.DeductiveClosure` + `pyshacl` when complex OWL 2 RL axioms appear
+       (`owl:propertyChainAxiom`, `owl:Restriction`, `owl:sameAs`, etc.).
+    """
 
     def __init__(
         self,
@@ -698,7 +708,7 @@ class DualCoreTBoxReasoner:
         max_timeout_ms: int = DEFAULT_REASONING_TIMEOUT_MS,
         execution_mode: str = "thread",  # "thread" | "process" | "inline"
         locale: str = "zh",  # "zh" | "en"
-        reasoner_engine: str = "auto",  # "auto" (compiled fast + owlrl fallback) | "owlrl"
+        reasoner_engine: str = "auto",  # "auto" | "rust" | "python" | "owlrl"
     ) -> None:
         if execution_mode not in ("thread", "process", "inline"):
             raise ValueError(
@@ -706,8 +716,18 @@ class DualCoreTBoxReasoner:
             )
         if locale not in ("zh", "en"):
             raise ValueError(f"locale must be 'zh' or 'en', got {locale!r}")
-        if reasoner_engine not in ("auto", "owlrl"):
-            raise ValueError(f"reasoner_engine must be 'auto' or 'owlrl', got {reasoner_engine!r}")
+        if reasoner_engine not in ("auto", "rust", "python", "owlrl"):
+            raise ValueError(
+                f"reasoner_engine must be 'auto', 'rust', 'python', or 'owlrl', got {reasoner_engine!r}"
+            )
+        if reasoner_engine == "rust":
+            from .rust_backend import is_rust_available
+
+            if not is_rust_available():
+                raise RuntimeError(
+                    "Rust backend 'ontology_over_mcp_rs' is not installed. "
+                    "Build it with: maturin develop --release --manifest-path rust/ontology-py/Cargo.toml"
+                )
         self.entity_prefix = entity_prefix
         self.max_inferred_triples = max_inferred_triples
         self.max_timeout_ms = max_timeout_ms
@@ -732,12 +752,39 @@ class DualCoreTBoxReasoner:
         t0: float | None = None,
     ) -> tuple[int, CompiledTBoxIndex]:
         """
-        Expand OWL 2 RL closure into `working_graph` using pre-compiled `CompiledTBoxIndex`
-        when compatible, automatically falling back to full `owlrl.DeductiveClosure` when
-        complex OWL 2 RL constructs are present or `reasoner_engine == 'owlrl'`.
+        Expand OWL 2 RL closure into `working_graph` using the Rust kernel (when available
+        and compatible) or pre-compiled `CompiledTBoxIndex`, automatically falling back to
+        full `owlrl.DeductiveClosure` when complex OWL 2 RL constructs are present.
         """
         compiled = get_compiled_tbox_index(owl_tbox)
-        if self.reasoner_engine == "auto" and compiled.abox_compatible(abox_triples):
+        if self.reasoner_engine != "owlrl" and compiled.abox_compatible(abox_triples):
+            if self.reasoner_engine in ("auto", "rust"):
+                from .rust_backend import (
+                    get_rust_closure_kernel,
+                    rdflib_triples_to_rust,
+                    rust_triples_to_rdflib,
+                    translate_rust_error,
+                )
+
+                rust_kernel = get_rust_closure_kernel(owl_tbox, compiled)
+                if rust_kernel is not None:
+                    try:
+                        inferred_raw = rust_kernel.expand_closure(
+                            rdflib_triples_to_rust(abox_triples),
+                            self.max_inferred_triples,
+                            self.max_timeout_ms,
+                        )
+                    except Exception as exc:
+                        translated = translate_rust_error(exc)
+                        if translated is not exc:
+                            raise translated from exc
+                        raise
+                    inferred_rdflib = rust_triples_to_rdflib(inferred_raw)
+                    before = len(working_graph)
+                    for triple in inferred_rdflib:
+                        working_graph.add(triple)
+                    return len(working_graph) - before, compiled
+
             inferred_delta = compiled.expand_graph(
                 working_graph,
                 max_inferred_triples=self.max_inferred_triples,
@@ -798,14 +845,7 @@ class DualCoreTBoxReasoner:
             raise ValueError(f"Missing sh:targetClass binding for shape {shape}")
 
         t0 = time.perf_counter()
-        working_graph = Graph()
-        for prefix, ns in owl_tbox.namespaces():
-            working_graph.bind(prefix, ns)
-        for triple in owl_tbox:
-            working_graph.add(triple)
         abox_list = list(session_abox)
-        for triple in abox_list:
-            working_graph.add(triple)
 
         call_node = CALL_NS[uuid.uuid4().hex[:8]]
         inv_triples: list[tuple[Any, Any, Any]] = [
@@ -821,6 +861,66 @@ class DualCoreTBoxReasoner:
                 obj = self.terms.literal(args[arg_name], binding.datatype)
             inv_triples.append((call_node, pred, obj))
 
+        # Tier 1 Fast Path: GIL-free compiled Rust kernel (skips RDFLib graph clone & pyshacl completely!)
+        if self.reasoner_engine in ("auto", "rust"):
+            compiled = get_compiled_tbox_index(owl_tbox)
+            if compiled.abox_compatible(abox_list) and compiled.abox_compatible(inv_triples):
+                from .rust_backend import (
+                    get_rust_kernel,
+                    rdflib_triples_to_rust,
+                    translate_rust_error,
+                )
+
+                rust_kernel = get_rust_kernel(owl_tbox, shacl_tbox, compiled)
+                if rust_kernel is not None:
+                    try:
+                        (
+                            conforms_rs,
+                            inferred_rs,
+                            _kernel_ms,
+                            inconsistent_rs,
+                            raw_violations_rs,
+                        ) = rust_kernel.validate_invocation(
+                            rdflib_triples_to_rust(abox_list),
+                            rdflib_triples_to_rust(inv_triples),
+                            contract.invocation_class,
+                            contract.precondition_shape,
+                            self.entity_prefix,
+                            self.locale,
+                            self.max_inferred_triples,
+                            self.max_timeout_ms,
+                        )
+                    except Exception as exc:
+                        translated = translate_rust_error(exc)
+                        if translated is not exc:
+                            raise translated from exc
+                        raise
+
+                    elapsed_rs_ms = (time.perf_counter() - t0) * 1000.0
+                    if elapsed_rs_ms > self.max_timeout_ms:
+                        raise OntologyLimitError(
+                            f"Total reasoning and SHACL validation exceeded timeout budget "
+                            f"({elapsed_rs_ms:.1f}ms > {self.max_timeout_ms}ms)."
+                        )
+                    return ValidationReport(
+                        conforms=bool(conforms_rs),
+                        owl_inferred_triples=int(inferred_rs),
+                        elapsed_ms=round(elapsed_rs_ms, 2),
+                        inconsistent_entities=list(inconsistent_rs),
+                        violations=[
+                            ViolationItem(path=p, offending_value=v, message=m)
+                            for p, v, m in raw_violations_rs
+                        ],
+                    )
+
+        # Tier 2 / Tier 3 Path: Pure-Python compiled TBox engine (or full owlrl) + pyshacl
+        working_graph = Graph()
+        for prefix, ns in owl_tbox.namespaces():
+            working_graph.bind(prefix, ns)
+        for triple in owl_tbox:
+            working_graph.add(triple)
+        for triple in abox_list:
+            working_graph.add(triple)
         for triple in inv_triples:
             working_graph.add(triple)
 

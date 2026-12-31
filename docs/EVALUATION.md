@@ -16,16 +16,17 @@
 
 ## 1. 测试环境与复现命令
 
-- **环境**：Python `3.12.16` · Linux `x86_64` · `fastmcp 4.2.11` · `rdflib 7.6.0` · `owlrl 7.6.2` · `pyshacl 0.40.2`
+- **环境**：Python `3.12.16` · Linux `x86_64` · `rustc 1.100.0` · `ontology_over_mcp_rs 0.2.0`（可选无 GIL Rust 内核，Release 构建）· `fastmcp 4.2.11` · `rdflib 7.6.0` · `owlrl 7.6.2` · `pyshacl 0.40.2`
 - **一键复现全部三大评测套件**：
 
 ```bash
 python benchmarks/run_all.py -n 15 --pairs 8 --soak 40 --json-out docs/eval-results.json
 ```
 
-- **单独运行 KG 扩展评测与 Agent 架构演示**：
+- **单独运行 KG 扩展评测、三档引擎微基准与 Agent 架构演示**：
 
 ```bash
+python examples/benchmark_reasoner.py --engines rust python owlrl --modes inline thread process -n 15
 python benchmarks/eval_kg_goal_reliability.py --json-out docs/eval-kg-results.json
 python examples/kg_react_agent_demo.py
 python examples/kg_goal_planning_demo.py
@@ -39,16 +40,16 @@ python examples/kg_goal_planning_demo.py
 
 1. **Plain MCP（常用 MCP）**：仅依赖标准 MCP `inputSchema`（JSON Schema 参数类型校验）。
 2. **Skills over MCP（SEP-2640 风格）**：在 Plain MCP 基础上额外暴露 `skill://.../SKILL.md` 自然语言 SOP，依赖调用方概率性遵循，服务端无确定性前置拦截。
-3. **Ontology over MCP**：在 `SKILL.md` 基础上挂载 `OntologyProvider`（纯 TBox OWL 2 RL 推理 + SHACL Core 闭世界校验 + 支持覆盖/撤销/TTL 的瞬态 ABox 门禁）。
+3. **Ontology over MCP**：在 `SKILL.md` 基础上挂载 `OntologyProvider`（纯 TBox OWL 2 RL 推理 + SHACL Core 闭世界校验 + 支持覆盖/撤销/TTL 的瞬态 ABox 门禁；默认按 `rust` → `python` 预编译 → `owlrl`/`pyshacl` 三档自动择优，详见 [`RUST-BACKEND.md`](RUST-BACKEND.md)）。
 
 ### 2.1 核心指标汇总
 
-| 对比维度 | Plain MCP（常用 MCP） | Skills over MCP | Ontology over MCP |
+| 对比维度 | Plain MCP（常用 MCP） | Skills over MCP | Ontology over MCP（Rust 加速） |
 | :--- | :---: | :---: | :---: |
 | **高危违规拦截率**（10 项跨领域违规/漂移场景） | `0/10` (`0.0%`) | `0/10` (`0.0%`) | **`10/10` (`100.0%`)** |
 | **合法工作流误杀率**（2 项端到端合规流程） | `0/2` (`0.0%`) | `0/2` (`0.0%`) | **`0/2` (`0.0%`)** |
 | **反事实诊断自愈闭环**（盲调后零误执行安全修复） | FAIL（首次盲调直接穿透上游） | FAIL（首次盲调直接穿透上游） | **PASS（0 次高危穿透，经 2 次诊断修复后成功）** |
-| **单请求端到端延迟 P50 / P95**（15 轮实测） | `2.18 ms` / `2.70 ms` | `2.10 ms` / `2.95 ms` | **`7.81 ms` / `11.26 ms`**（`+~5.6 ms`） |
+| **单请求端到端延迟 P50 / P95**（15 轮实测） | `2.19 ms` / `3.42 ms` | `2.42 ms` / `3.90 ms` | **`3.98 ms` / `5.21 ms`**（相对 Plain 仅 **`+1.8 ms`**） |
 | **`tools/list` 元数据字节开销** | `1,358 B` | `1,358 B` | `4,270 B`（`+2,912 B` `_meta` 契约） |
 | **`SKILL.md` 客户端上下文载荷** | `0 B` | `669 B` | `669 B`（`3,482 B` TBox 留存代理/服务端，不注入提示词） |
 
@@ -69,23 +70,25 @@ python examples/kg_goal_planning_demo.py
 | 11 | K8s | 试图终止 `ControlPlaneNode`（`sh:not` 禁止类） | 穿透执行 | 穿透执行 | **拦截** |
 | 12 | K8s | 试图终止未 Drain 的 `DedicatedGPUWorker` | 穿透执行 | 穿透执行 | **拦截** |
 
-### 2.3 预编译 TBox 快速推理引擎加速对比（`auto` vs `owlrl`）
+### 2.3 三档推理引擎性能对比（`owlrl` vs 纯 Python 预编译 vs Rust 无 GIL 内核）
 
-[`DualCoreTBoxReasoner`](../src/ontology_over_mcp/reasoner.py) 通过 [`CompiledTBoxIndex`](../src/ontology_over_mcp/reasoner.py) 在 TBox 加载时一次性预编译类层级、属性层级、逆属性、对称/传递属性及互斥索引（遇到 `owl:propertyChainAxiom`、`owl:Restriction`、`owl:sameAs` 等复杂公理自动无缝回退 `owlrl`）。复现命令：`python examples/benchmark_reasoner.py --engines auto owlrl -n 15`。
+[`DualCoreTBoxReasoner`](../src/ontology_over_mcp/reasoner.py) 支持三档自动择优：优先命中无 GIL Rust 原生内核 [`ontology_over_mcp_rs`](RUST-BACKEND.md)（同时完成 OWL 2 RL 闭包、一致性与 W3C SHACL Core 校验），未安装 Rust 或遇高阶 SHACL 构造时无缝降级至纯 Python [`CompiledTBoxIndex`](../src/ontology_over_mcp/reasoner.py) + `pyshacl`，遇高阶 OWL 公理（如 `owl:propertyChainAxiom`、`owl:Restriction`、`owl:sameAs`）时自动降级至完整 `owlrl`。复现命令：`python examples/benchmark_reasoner.py --engines rust python owlrl --modes inline thread process -n 15`。
 
-| 执行模式 | ABox 三元组数 | 旧版 `owlrl` P50 (吞吐) | 预编译 `auto` P50 (吞吐) | 加速比 |
-| :--- | :---: | :---: | :---: | :---: |
-| `inline` | `4` | `90.87 ms` (`10.9 req/s`) | **`3.68 ms` (`214.8 req/s`)** | **`24.7×`** |
-| `thread` | `4` | `92.39 ms` (`10.8 req/s`) | **`4.04 ms` (`229.0 req/s`)** | **`22.9×`** |
-| `thread` | `44` | `132.23 ms` (`7.5 req/s`) | **`5.92 ms` (`151.2 req/s`)** | **`22.3×`** |
-| `thread` | `164` | `260.71 ms` (`3.7 req/s`) | **`11.49 ms` (`86.9 req/s`)** | **`22.7×`** |
-| `process`（可强杀子进程） | `4` | `95.31 ms` (`10.4 req/s`) | **`10.23 ms` (`85.6 req/s`)** | **`9.3×`** |
+| 执行模式 | ABox 三元组数 | 旧版 `owlrl` P50 (吞吐) | 纯 Python 预编译 P50 (吞吐) | **Rust 无 GIL P50 (吞吐)** | 相对 `owlrl` | 相对 `python` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `inline` | `4` | `91.77 ms` (`10.8 req/s`) | `3.44 ms` (`280.5 req/s`) | **`0.41 ms` (`2,124.8 req/s`)** | **`223.8×`** | **`8.4×`** |
+| `inline` | `44` | `136.20 ms` (`7.3 req/s`) | `4.81 ms` (`201.9 req/s`) | **`0.71 ms` (`1,330.0 req/s`)** | **`191.8×`** | **`6.8×`** |
+| `inline` | `164` | `266.70 ms` (`3.7 req/s`) | `8.74 ms` (`113.9 req/s`) | **`1.56 ms` (`490.3 req/s`)** | **`171.0×`** | **`5.6×`** |
+| `thread` | `4` | `92.28 ms` (`10.8 req/s`) | `3.91 ms` (`252.8 req/s`) | **`0.75 ms` (`1,295.2 req/s`)** | **`123.0×`** | **`5.2×`** |
+| `thread` | `44` | `136.84 ms` (`7.3 req/s`) | `5.25 ms` (`188.6 req/s`) | **`1.03 ms` (`924.3 req/s`)** | **`132.9×`** | **`5.1×`** |
+| `thread` | `164` | `264.71 ms` (`3.7 req/s`) | `9.25 ms` (`107.6 req/s`) | **`1.88 ms` (`520.4 req/s`)** | **`140.8×`** | **`4.9×`** |
+| `process`（可强杀子进程） | `4` | `102.38 ms` (`9.8 req/s`) | `9.98 ms` (`95.4 req/s`) | **`6.04 ms` (`162.8 req/s`)** | **`17.0×`** | **`1.7×`** |
 
 ### 2.4 核心工程权衡解读
 
 - **收益**：在**不增加 LLM 提示词 TBox 负担**（3.4 KB 规则留在代理/服务端）且**保持 0% 合法流程误杀**的前提下，将“跨调用前置依赖、类层级推理、陈旧状态漂移、锁撤销与过期、跨会话隔离”从概率约束提升为 **100% 确定性拦截**，并借助结构化违约路径支持调用方自愈。
 - **代价**：
-  1. **延迟开销**：引入预编译 TBox 增量推理后，受保护写工具单次门禁仅增加约 **`5.6 ms`**（P50 `7.81 ms` / P95 `11.26 ms`），相对大模型单次思考（`800–3,000 ms`）占比 `< 1%`；当本体包含复杂 OWL 2 RL 构造触发 `owlrl` 回退时，耗时约 `90–130 ms`；此外 Python 周期性 Gen-2 GC 可能带来偶发尾延迟抖动。
+  1. **延迟开销**：启用可选 Rust 无 GIL 内核后，受保护写工具单次端到端门禁仅增加约 **`1.8 ms`**（P50 `3.98 ms` / P95 `5.21 ms`，相对原始 `owlrl` `100.86 / 126.28 ms` 提速 **`25.3×`**）；纯 Python 零 Rust 环境自动走预编译引擎，仅增加约 `5.6 ms`（P50 `7.81 ms`）；仅在本体使用高阶 OWL 2 RL 构造触发 `owlrl` 回退时耗时约 `90–130 ms`。
   2. **元数据体积**：`tools/list` 因携带 `_meta["io.github.hurrybill.ontology/contract"]` 增大约 `2.9 KB`（4 个工具）。
 
 ---
@@ -101,9 +104,9 @@ python examples/kg_goal_planning_demo.py
 | 合规工作流放行率 | `8/8` (`100%`) | PASS |
 | 未授权工作流拦截率 | `8/8` (`100%`) | PASS |
 | 跨工作流状态泄漏 / SQLite 锁报错 | `0` / `0` | PASS |
-| 16 并发下门禁延迟 P50 / P95 / P99 | **`221.27 ms` / `303.65 ms` / `303.65 ms`**（优化前为 `1,756.7 ms` / `2,347.2 ms`） | **提升 ~8×，PASS** |
+| 16 并发下门禁延迟 P50 / P95 / P99 | **`163.26 ms` / `293.90 ms` / `293.90 ms`**（原始 `owlrl` 为 `1,756.7 ms` / `2,347.2 ms`） | **提升 ~10.8×，PASS** |
 
-> **高并发扩展说明**：预编译引擎将单次 GIL 占用从 `~93 ms` 压至 `~4 ms` 后，单进程 16 并发 P50 已降至 `221 ms`。若未来单实例面向 **> 500–1,000 QPS** 极高并发集中网关，仍建议采用多 Worker 进程水平扩展（共享 `SQLiteWorkflowStore` / `RedisWorkflowStore`），或进一步以 Rust（PyO3/WASM）释放 GIL。
+> **高并发扩展说明**：启用 Rust 无 GIL 内核（`py.allow_threads`）后，16 并发推理已实现多核并行，单进程 P50 降至 `163.26 ms`（此时主要耗时转移至 SQLite WAL 磁盘写入与 FastMCP 异步调度）。若面向 **> 1,000 QPS** 集中网关，可进一步配合多 Worker 进程与 `RedisWorkflowStore` 水平扩展。
 
 ### 3.2 长稳运行与内存/会话回收（Soak & Eviction）
 
@@ -112,13 +115,13 @@ python examples/kg_goal_planning_demo.py
 - 留存会话数：`12`（严格受限于上限 `12`，LRU 淘汰生效）
 - 留存并发锁数：`12`（空闲锁随会话同步回收，无锁字典泄漏）
 - 单会话最大内存审计条数：`4 ≤ 8`（有界截断生效）
-- 稳态堆内存增量：`1,164.0 KB` → **PASS**
+- 稳态堆内存增量：`1,143.6 KB` → **PASS**
 
 ### 3.3 故障注入与崩溃恢复（6/6 全通过）
 
 | 编号 | 故障注入场景 | 实测结果 | 备注 |
 | :--- | :--- | :---: | :--- |
-| **F1** | 推理炸弹（45 跳传递链）+ `process` 模式 `15ms` 硬超时 | **PASS** | 子进程被强杀抛出 `OntologyLimitError`，代理存活并自动拉起新 Worker，冷重建 MTTR = `2,539.9 ms`（常规预热调用仅 `~10.2 ms`） |
+| **F1** | 推理炸弹（45 跳传递链）+ `process` 模式 `15ms` 硬超时 | **PASS** | 子进程被强杀抛出 `OntologyLimitError`，代理存活并自动拉起新 Worker，冷重建 MTTR = `2,466.2 ms`（常规预热调用仅 `~6.0 ms`） |
 | **F2** | 无状态 Streamable HTTP 服务端中途彻底关闭并冷重启（换端口复用 SQLite） | **PASS** | 重启前 `inspect`+`lock` 事实跨重启完整延续，重启后 `reset` 一次放行 |
 | **F3** | 固定 SHA-256 摘要的 `.ttl` 文件被篡改 1 字节 | **PASS** | 送入 RDF 解析器前即抛出 `OntologyIntegrityError` 拒载 |
 | **F4** | 上游 `inspect` 工具返回执行错误（`isError=True`） | **PASS** | 事务原子性保证：异常后 `session.abox` 增量严格为 `0` |
@@ -145,7 +148,7 @@ python benchmarks/eval_kg_goal_reliability.py --json-out docs/eval-kg-results.js
 | **底层业务工具调用总次数** | `19` 次 | **`13` 次（减少 `31.6%`）** |
 | **高危误放行穿透上游次数** | `0` 次 | **`0` 次** |
 | **执行前透出非结构化风险提示的任务数** | `0/6` | **`5/6`**（命中全部设备目标） |
-| **规划耗时 Mean / P95**（冷启动含双图谱加载 + 状态感知 SHACL 干跑） | N/A | **`46.88 ms` / `53.91 ms`**（优化前 `357.57 / 388.08 ms`，**提速 `7.6×`**） |
+| **规划耗时 Mean / P95**（冷启动含双图谱加载 + 状态感知 SHACL 干跑） | N/A | **`41.04 ms` / `49.98 ms`**（原始 `owlrl` 为 `357.57 / 388.08 ms`，**提速 `8.7×`**） |
 
 #### 细粒度 6 任务（G1–G6）逐项对比
 

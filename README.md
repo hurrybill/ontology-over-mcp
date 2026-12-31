@@ -6,7 +6,7 @@ In the [local demo](examples/proxy/stdio_check.py), the proxy rejects `reset_con
 
 This is an independent Python prototype by **Rovyx ([@hurrybill](https://github.com/hurrybill))**. It uses FastMCP middleware, OWL 2 RL inference and SHACL validation to check preconditions against facts returned by earlier tool calls. The data, lock and device are simulated. No model or equipment is required.
 
-[中文使用指南](docs/PROXY-CLI-GUIDE.md) · [KG 扩展与 Agent 演示](docs/KG-EXTENSION-GUIDE.md) · [测评与可靠性报告](docs/EVALUATION.md) · [Design proposal in Chinese](docs/SEP-ontology-over-mcp.md) · [English discussion draft](docs/SEP-Discussion-Ontology-Extension.md) · [Apache 2.0](LICENSE)
+[中文使用指南](docs/PROXY-CLI-GUIDE.md) · [Rust 加速内核指南](docs/RUST-BACKEND.md) · [KG 扩展与 Agent 演示](docs/KG-EXTENSION-GUIDE.md) · [测评与可靠性报告](docs/EVALUATION.md) · [Design proposal in Chinese](docs/SEP-ontology-over-mcp.md) · [English discussion draft](docs/SEP-Discussion-Ontology-Extension.md) · [Apache 2.0](LICENSE)
 
 ## Run it locally
 
@@ -75,20 +75,21 @@ See the [KG Extension & Agent Guide](docs/KG-EXTENSION-GUIDE.md), [examples/kg_r
 
 | Mode | Unsafe Blocked (10 scenarios) | False Positives (2 valid flows) | Counterfactual Safe Repair | E2E Latency P50 / P95 | `tools/list` Payload |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Plain MCP** (JSON Schema) | `0/10` (`0.0%`) | `0/2` (`0.0%`) | FAIL | `2.18 / 2.70 ms` | `1,358 B` |
-| **Skills over MCP** (`SKILL.md`) | `0/10` (`0.0%`) | `0/2` (`0.0%`) | FAIL | `2.10 / 2.95 ms` | `1,358 B` (+`669 B` skill) |
-| **Ontology over MCP** | **`10/10` (`100.0%`)** | **`0/2` (`0.0%`)** | **PASS** | **`7.81 / 11.26 ms`** | `4,270 B` (TBox kept off-prompt) |
+| **Plain MCP** (JSON Schema) | `0/10` (`0.0%`) | `0/2` (`0.0%`) | FAIL | `2.19 / 3.42 ms` | `1,358 B` |
+| **Skills over MCP** (`SKILL.md`) | `0/10` (`0.0%`) | `0/2` (`0.0%`) | FAIL | `2.42 / 3.90 ms` | `1,358 B` (+`669 B` skill) |
+| **Ontology over MCP** (Rust kernel) | **`10/10` (`100.0%`)** | **`0/2` (`0.0%`)** | **PASS** | **`3.98 / 5.21 ms`** (`+1.8 ms`) | `4,270 B` (TBox kept off-prompt) |
 
-- **Compiled TBox fast OWL engine (`~23×` faster):** `DualCoreTBoxReasoner` pre-compiles static TBox axioms into `CompiledTBoxIndex` (cutting core validation P50 from `92.39 ms` in legacy `owlrl` to `4.04 ms` / `229 req/s`), while transparently falling back to full `owlrl.DeductiveClosure` whenever complex OWL 2 RL constructs (`owl:propertyChainAxiom`, `owl:Restriction`, `owl:sameAs`, etc.) appear. Reproduce with `python examples/benchmark_reasoner.py --engines auto owlrl`.
-- **Reliability & chaos (`6/6` passed):** 16 concurrent SQLite WAL stateless workflows (`8/8` authorized passed, `8/8` unauthorized blocked, `0` isolation leaks, P50 `221.3 ms`), 40-workflow LRU/lock eviction soak (`retained=12/12`), `process`-mode reasoning-bomb hard-kill recovery, live Streamable HTTP crash/cold-restart continuity, SHA-256 tamper rejection, upstream error atomicity, dynamic class injection blocking, and signed HMAC receipt verification.
-- **KG goal planning & anti-poisoning (`5/5` passed):** Across 6 manufacturing maintenance goals, pairing `KnowledgeGraphExtension` with `onto_plan_goal` improves zero-collision first-attempt execution from `0.0%` (`6` gate collisions) to `100.0%` (`0` gate collisions, planning mean `46.88 ms`), surfaces unstructured maintenance warnings on `5/6` tasks, blocks `100%` of forged/stale LLM-KG & non-whitelisted CMDB claims, and preserves zero-overhead invariance when unmounted.
+- **Optional GIL-free Rust kernel (`~224×` vs. `owlrl`, `~8.4×` vs. compiled Python):** An isolated two-crate Rust workspace ([`rust/ontology-core`](rust/ontology-core/src/lib.rs) `#![forbid(unsafe_code)]`, zero Python deps + [`rust/ontology-py`](rust/ontology-py/src/lib.rs) PyO3/`maturin`) accelerates both OWL 2 RL incremental closure and W3C SHACL Core precondition validation off the Python GIL (`0.41 ms` P50 / `2,125 req/s` inline; `0.75 ms` P50 / `1,295 req/s` GIL-free thread). Pure-Python installs need zero Rust toolchain and transparently follow the 3-tier chain (`rust` → pure-Python `CompiledTBoxIndex` + `pyshacl` → full `owlrl` + `pyshacl`). Enable locally via `maturin develop --release --manifest-path rust/ontology-py/Cargo.toml` and reproduce with `python examples/benchmark_reasoner.py --engines rust python owlrl`; see [docs/RUST-BACKEND.md](docs/RUST-BACKEND.md).
+- **Reliability & chaos (`6/6` passed):** 16 concurrent SQLite WAL stateless workflows (`8/8` authorized passed, `8/8` unauthorized blocked, `0` isolation leaks, P50 `163.3 ms` — `10.8×` faster than `owlrl`), 40-workflow LRU/lock eviction soak (`retained=12/12`), `process`-mode reasoning-bomb hard-kill recovery, live Streamable HTTP crash/cold-restart continuity, SHA-256 tamper rejection, upstream error atomicity, dynamic class injection blocking, and signed HMAC receipt verification.
+- **KG goal planning & anti-poisoning (`5/5` passed):** Across 6 manufacturing maintenance goals, pairing `KnowledgeGraphExtension` with `onto_plan_goal` improves zero-collision first-attempt execution from `0.0%` (`6` gate collisions) to `100.0%` (`0` gate collisions, planning mean `41.04 ms`), surfaces unstructured maintenance warnings on `5/6` tasks, blocks `100%` of forged/stale LLM-KG & non-whitelisted CMDB claims, and preserves zero-overhead invariance when unmounted.
 - **Live LLM evaluation:** Deterministic drivers above measure enforcement invariants and overhead, not probabilistic LLM adherence to `SKILL.md`. To benchmark real models (OpenAI-compatible APIs), run `python benchmarks/llm_eval_runner.py --model <model> --trials 5` or `python examples/kg_react_agent_demo.py --backend openai --model <model>`.
 
 ## Demos and evaluation entry points
 
 ```bash
-# Unit & integration tests
+# Unit & integration tests (plus optional Rust core tests)
 python -m unittest discover -s tests -v
+cargo test --manifest-path rust/Cargo.toml -p ontology-core
 
 # Demonstration demos (native SDK, zero-intrusion proxy, stateless HTTP/SQLite lifecycle, K8s drain, KG + ReAct/Plan-and-Execute Agent)
 python examples/manufacturing_self_healing_demo.py
@@ -98,8 +99,8 @@ python examples/k8s_safe_drain_demo.py
 python examples/kg_goal_planning_demo.py
 python examples/kg_react_agent_demo.py
 
-# Evaluation & benchmark demos (reasoner latency, 3-way MCP comparison, reliability/chaos, KG goal planning, LLM dry-run)
-python examples/benchmark_reasoner.py
+# Evaluation & benchmark demos (3-tier reasoner latency, 3-way MCP comparison, reliability/chaos, KG goal planning, LLM dry-run)
+python examples/benchmark_reasoner.py --engines rust python owlrl
 python benchmarks/compare_mcp_modes.py
 python benchmarks/reliability_suite.py
 python benchmarks/eval_kg_goal_reliability.py
@@ -111,7 +112,7 @@ onto-mcp-proxy validate -c examples/proxy/mes_proxy_config.json --json
 onto-mcp-proxy validate -c examples/kg/mes_kg_proxy_config.json --json
 ```
 
-`onto-mcp-proxy serve -c examples/proxy/mes_proxy_config.json` starts a stdio server for an MCP client. For stateless HTTP workflows, pass `-t streamable-http --stateless-http --state-db ./workflows.sqlite` along with optional `--fact-ttl`, `--session-ttl`, `--reasoner-mode process`, `--locale en`, `--redact-args`, or `--hash-session-id`. `init --dir guard` writes a scaffold with a disabled example upstream. Configure a trusted command before serving it. CLI details are in the [guide](docs/PROXY-CLI-GUIDE.md).
+`onto-mcp-proxy serve -c examples/proxy/mes_proxy_config.json` starts a stdio server for an MCP client. For stateless HTTP workflows, pass `-t streamable-http --stateless-http --state-db ./workflows.sqlite` along with optional `--fact-ttl`, `--session-ttl`, `--reasoner-mode process`, `--reasoner-engine auto|rust|python|owlrl`, `--locale en`, `--redact-args`, or `--hash-session-id`. `init --dir guard` writes a scaffold with a disabled example upstream. Configure a trusted command before serving it. CLI details are in the [guide](docs/PROXY-CLI-GUIDE.md).
 
 ## Scope and limits
 

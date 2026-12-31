@@ -14,3 +14,7 @@ build/
 .pytest_cache/
 .coverage
 compiled-*/
+rust/target/
+*.so
+*.pyd
+

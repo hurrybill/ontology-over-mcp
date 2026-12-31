@@ -206,6 +206,7 @@ class ProxyRuntimeConfig:
     max_audit_entries: int = 500
     default_fact_ttl_seconds: float | None = None
     reasoner_mode: str = "thread"  # "thread" | "process" | "inline"
+    reasoner_engine: str = "auto"  # "auto" | "rust" | "python" | "owlrl"
     max_inferred_triples: int = 50_000
     max_timeout_ms: int = 2_000
     locale: str = "zh"  # "zh" | "en"
@@ -242,6 +243,12 @@ class ProxyRuntimeConfig:
                 f"runtime.reasoner_mode must be 'thread', 'process', or 'inline', got {reasoner_mode!r}"
             )
 
+        reasoner_engine = str(data.get("reasoner_engine", "auto")).strip().lower()
+        if reasoner_engine not in ("auto", "rust", "python", "owlrl"):
+            raise ValueError(
+                f"runtime.reasoner_engine must be 'auto', 'rust', 'python', or 'owlrl', got {reasoner_engine!r}"
+            )
+
         locale = str(data.get("locale", "zh")).strip().lower()
         if locale not in ("zh", "en"):
             raise ValueError(f"runtime.locale must be 'zh' or 'en', got {locale!r}")
@@ -265,6 +272,7 @@ class ProxyRuntimeConfig:
             max_audit_entries=int(data.get("max_audit_entries", 500)),
             default_fact_ttl_seconds=float(raw_fact_ttl) if raw_fact_ttl is not None else None,
             reasoner_mode=reasoner_mode,
+            reasoner_engine=reasoner_engine,
             max_inferred_triples=int(data.get("max_inferred_triples", 50_000)),
             max_timeout_ms=int(data.get("max_timeout_ms", 2_000)),
             locale=locale,
@@ -625,6 +633,7 @@ def build_proxy_server(
     session_ttl_seconds: float | None = None,
     default_fact_ttl_seconds: float | None = None,
     reasoner_mode: str | None = None,
+    reasoner_engine: str | None = None,
     locale: str | None = None,
     audit_include_args: bool | None = None,
     audit_hash_session_id: bool | None = None,
@@ -655,6 +664,7 @@ def build_proxy_server(
         max_timeout_ms=rt.max_timeout_ms,
         execution_mode=reasoner_mode or rt.reasoner_mode,
         locale=locale or rt.locale,
+        reasoner_engine=reasoner_engine or rt.reasoner_engine,
     )
     eff_secret = receipt_secret if receipt_secret is not None else rt.receipt_secret
     codec = WorkflowReceiptCodec(eff_secret) if eff_secret else None

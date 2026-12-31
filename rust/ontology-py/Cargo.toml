@@ -1,0 +1,16 @@
+[package]
+name = "ontology-over-mcp-rs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "GIL-free PyO3 Python bindings for ontology-core (OWL 2 RL + SHACL Core)"
+
+[lib]
+name = "ontology_over_mcp_rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+ontology-core = { path = "../ontology-core" }
+pyo3 = { version = "0.24", features = ["extension-module"] }
+serde_json = "1.0"

@@ -60,6 +60,7 @@ class OntologyProvider:
         audit_hash_session_id: bool = False,
         locale: str = "zh",
         reasoner_mode: str = "thread",
+        reasoner_engine: str = "auto",
     ) -> None:
         self.mcp = mcp
         self.origin_id = origin_id
@@ -69,6 +70,7 @@ class OntologyProvider:
         resolved_reasoner = reasoner or DualCoreTBoxReasoner(
             execution_mode=reasoner_mode,
             locale=locale,
+            reasoner_engine=reasoner_engine,
         )
         self.middleware = OntologyOverMCPMiddleware(
             origin_id=origin_id,
