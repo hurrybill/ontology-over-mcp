@@ -605,15 +605,24 @@ class OntologyQueryPlanner:
                 steps = [path_node]
             req_class = shacl_g.value(prop_shape, SH["class"])
             msg = shacl_g.value(prop_shape, SH.message)
+            min_cnt = shacl_g.value(prop_shape, SH.minCount)
+            max_cnt = shacl_g.value(prop_shape, SH.maxCount)
+            has_not = shacl_g.value(prop_shape, SH["not"]) is not None
             min_inc = shacl_g.value(prop_shape, SH.minInclusive)
             max_inc = shacl_g.value(prop_shape, SH.maxInclusive)
             has_val = shacl_g.value(prop_shape, SH.hasValue)
+            max_cnt_int = int(str(max_cnt)) if max_cnt is not None else None
+            is_negative_only = (max_cnt_int == 0) or (
+                has_not and req_class is None and has_val is None and min_cnt is None
+            )
             reqs.append(
                 {
                     "steps": [str(s) for s in steps],
                     "compact_path": " -> ".join(self._compact(shacl_g, s) for s in steps),
                     "required_class": str(req_class) if isinstance(req_class, URIRef) else None,
                     "has_value": str(has_val) if has_val is not None else None,
+                    "max_count": max_cnt_int,
+                    "is_negative_only": is_negative_only,
                     "min_inclusive": str(min_inc) if min_inc is not None else None,
                     "max_inclusive": str(max_inc) if max_inc is not None else None,
                     "message": str(msg) if msg is not None else "",
@@ -705,6 +714,8 @@ class OntologyQueryPlanner:
         sub_conforms_cache: dict[str, bool] = {}
 
         def _collect_producers_for_req(req: dict[str, Any], exclude_tool: str) -> list[str]:
+            if req.get("is_negative_only"):
+                return []
             steps = req["steps"]
             found: set[str] = set()
             if len(steps) >= 2:

@@ -1,0 +1,137 @@
+@prefix ent:  <urn:mcp:session:entity:> .
+@prefix emb:  <http://example.org/ontology-over-mcp/embodied#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# ==============================================================================
+# Curated Embodied Robot URDF/SRDF & Workspace Semantic Registry (curated_kg)
+#
+# Whitelisted gate predicates:
+#   rdf:type, emb:mountedOnBase, emb:providesCapability, emb:requiresCapability,
+#   emb:locatedInZone, emb:storedInToolZone
+#
+# Runtime mutable predicates (atZone, equippedTool, eStopState, humanSafetyState,
+# holdingObject, hasVerifiedMotionPlan) are intentionally NOT whitelisted here
+# so cached registry snapshots can NEVER bypass live sensor/kinematic checks!
+# ==============================================================================
+
+# --- 1. Embodied Capabilities (能力本体实例) ---
+
+ent:CAP-COMPLIANT-PINCH
+    a emb:CompliantPinchAndHandoverCapability ;
+    rdfs:label "六维阻抗柔顺精细夹持与人机安全递交复合能力" .
+
+ent:CAP-PLANAR-SUCTION
+    a emb:VacuumPlanarSuctionCapability ;
+    rdfs:label "柔性硅胶阵列平面无损真空吸附能力" .
+
+ent:CAP-HEAVY-CLAMP
+    a emb:HeavyRigidClampCapability ;
+    rdfs:label "工业大扭矩机械自锁刚性重载夹持能力" .
+
+ent:CAP-OMNI-NAV
+    a emb:OmniNavigationCapability ;
+    rdfs:label "全向移动底盘室内 SLAM 导航能力" .
+
+# --- 2. Physical End-Effector Tools (工具本体·末端物理工具实例) ---
+
+ent:TOOL-FORCE-GRIPPER-01
+    a emb:CompliantForceGripperTool ;
+    emb:providesCapability ent:CAP-COMPLIANT-PINCH ;
+    rdfs:label "左臂默认挂载：六维力控二指柔顺夹爪（额定力控 3~14 N）" .
+
+ent:TOOL-VACUUM-ARRAY-01
+    a emb:VacuumSuctionTool ;
+    emb:providesCapability ent:CAP-PLANAR-SUCTION ;
+    rdfs:label "右臂默认挂载：4×4 柔性真空阵列吸盘工具（负压 25~65 kPa）" .
+
+ent:TOOL-HEAVY-CLAMP-01
+    a emb:HeavyTorqueClampTool ;
+    emb:providesCapability ent:CAP-HEAVY-CLAMP ;
+    emb:storedInToolZone ent:ZONE-TOOL-RACK ;
+    rdfs:label "快换站待命：重载刚性自锁夹具（额定负载 15 kg，锁紧力 40~120 N）" .
+
+# --- 3. Robot Kinematic Embodiment (具身本体结构) ---
+
+ent:BASE-OMNI-01
+    a emb:OmniMobileBase ;
+    emb:eStopState "RELEASED"^^xsd:string ;
+    rdfs:label "EmbodiBot-X1 全向轮式双臂具身机器人底盘" .
+
+ent:ARM-LEFT-01
+    a emb:ManipulatorArm ;
+    emb:mountedOnBase ent:BASE-OMNI-01 ;
+    rdfs:label "左 7-DoF 协作机械臂" .
+
+ent:ARM-RIGHT-01
+    a emb:ManipulatorArm ;
+    emb:mountedOnBase ent:BASE-OMNI-01 ;
+    rdfs:label "右 7-DoF 协作机械臂" .
+
+# --- 4. Spatial Workspace Zones & Safe Surfaces (空间作业区与安全台面) ---
+
+ent:ZONE-CHARGING-DOCK
+    a emb:WorkspaceZone ;
+    emb:humanSafetyState "COLLAB_SAFE"^^xsd:string ;
+    rdfs:label "玄关充电待命桩" .
+
+ent:ZONE-TOOL-RACK
+    a emb:ToolChangerRackZone ;
+    emb:humanSafetyState "COLLAB_SAFE"^^xsd:string ;
+    rdfs:label "ATI 末端执行器自动快换站" .
+
+ent:ZONE-KITCHEN-BAR
+    a emb:HumanCollabZone ;
+    emb:humanSafetyState "COLLAB_SAFE"^^xsd:string ;
+    rdfs:label "开放式厨房岛台吧台区" .
+
+ent:ZONE-STUDY-DESK
+    a emb:HumanCollabZone ;
+    emb:humanSafetyState "COLLAB_SAFE"^^xsd:string ;
+    rdfs:label "书房钢化玻璃桌面区" .
+
+ent:ZONE-WORKBENCH
+    a emb:WorkspaceZone ;
+    emb:humanSafetyState "COLLAB_SAFE"^^xsd:string ;
+    rdfs:label "设备间重载维护台" .
+
+ent:ZONE-LIVING-TABLE
+    a emb:HumanCollabZone ;
+    emb:humanSafetyState "COLLAB_SAFE"^^xsd:string ;
+    rdfs:label "客厅人机共融茶几交付区" .
+
+ent:SURF-SAFE-TRAY-01
+    a emb:SafePlacementSurface ;
+    emb:locatedInZone ent:ZONE-LIVING-TABLE ;
+    rdfs:label "客厅茶几防滑防割安全交付托盘" .
+
+ent:SURF-WORK-DOCK-01
+    a emb:SafePlacementSurface ;
+    emb:locatedInZone ent:ZONE-LIVING-TABLE ;
+    rdfs:label "客厅边柜重载稳态承重垫" .
+
+# --- 5. Target Physical Objects & Required Capabilities (目标物体可供性映射) ---
+
+ent:OBJ-LATTE-01
+    a emb:HotLatteCup ;
+    emb:locatedInZone ent:ZONE-KITCHEN-BAR ;
+    emb:requiresCapability ent:CAP-COMPLIANT-PINCH ;
+    rdfs:label "厨房吧台 82°C 热拿铁无盖陶瓷杯" .
+
+ent:OBJ-TABLET-01
+    a emb:FramelessGlassTablet ;
+    emb:locatedInZone ent:ZONE-STUDY-DESK ;
+    emb:requiresCapability ent:CAP-PLANAR-SUCTION ;
+    rdfs:label "书桌平放 6mm 无边框光滑平板电脑" .
+
+ent:OBJ-BATTERY-01
+    a emb:HeavyBatteryModule ;
+    emb:locatedInZone ent:ZONE-WORKBENCH ;
+    emb:requiresCapability ent:CAP-HEAVY-CLAMP ;
+    rdfs:label "设备间 6.5kg 便携储能电池包" .
+
+ent:OBJ-KNIFE-01
+    a emb:ExposedChefKnife ;
+    emb:locatedInZone ent:ZONE-KITCHEN-BAR ;
+    emb:requiresCapability ent:CAP-COMPLIANT-PINCH ;
+    rdfs:label "厨房岛台无刀鞘锋利主厨刀" .

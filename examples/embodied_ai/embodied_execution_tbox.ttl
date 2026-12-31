@@ -1,0 +1,731 @@
+@prefix emb:  <http://example.org/ontology-over-mcp/embodied#> .
+@prefix owl:  <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+
+# ==============================================================================
+# EmbodiOS 具身智能三维统一执行本体 (Capability + Tool + Execution TBox)
+# Pure W3C OWL 2 RL + SHACL Core (100% compatible with GIL-free Rust kernel)
+#
+# 三层本体架构：
+#   1. 能力本体 (Capability Ontology) : 移动/感知/力控夹持/真空吸附/重载夹持/柔顺递交能力族
+#   2. 工具本体 (Tool Ontology)       : 物理末端执行器快换工具 + MCP 执行动作技能绑定
+#   3. 执行本体 (Execution Ontology)  : 运动学可达域、空手互斥、无碰撞轨迹、力/速度包络与人机红线
+# ==============================================================================
+
+emb:EmbodiedExecutionOntology a owl:Ontology ;
+    rdfs:label "EmbodiOS Embodied AI Capability, Tool & Execution Ontology" ;
+    rdfs:comment "Ontology-driven execution TBox integrating embodied capabilities, end-effector & MCP action tools, and closed-loop kinematic/safety state transitions." .
+
+# Annotation properties for Tool-Capability semantic binding (kept fast-engine clean)
+emb:boundExecutionSkill a owl:AnnotationProperty ;
+    rdfs:label "绑定的 MCP 执行技能工具名" .
+
+emb:recommendedParameterEnvelope a owl:AnnotationProperty ;
+    rdfs:label "能力推荐控制参数包络说明" .
+
+# ==============================================================================
+# 1. 能力本体 (Capability Ontology)
+# ==============================================================================
+
+emb:EmbodiedCapability a owl:Class ;
+    rdfs:label "具身原子与复合能力基类" .
+
+emb:LocomotionCapability a owl:Class ;
+    rdfs:subClassOf emb:EmbodiedCapability ;
+    rdfs:label "空间移动导航能力" .
+
+emb:OmniNavigationCapability a owl:Class ;
+    rdfs:subClassOf emb:LocomotionCapability ;
+    emb:boundExecutionSkill "navigate_base_to_zone" ;
+    rdfs:label "全向移动底盘导航能力" .
+
+emb:PerceptionCapability a owl:Class ;
+    rdfs:subClassOf emb:EmbodiedCapability ;
+    rdfs:label "三维空间与可供性感知能力" .
+
+emb:RGBDAffordancePerceptionCapability a owl:Class ;
+    rdfs:subClassOf emb:PerceptionCapability ;
+    emb:boundExecutionSkill "perceive_workspace_zone" ;
+    rdfs:label "RGB-D 点云与人机协作安全场感知能力" .
+
+emb:ManipulationCapability a owl:Class ;
+    rdfs:subClassOf emb:EmbodiedCapability ;
+    rdfs:label "物理操作抓取能力族" .
+
+emb:HumanInteractionCapability a owl:Class ;
+    rdfs:subClassOf emb:EmbodiedCapability ;
+    rdfs:label "人机物理交互能力族" .
+
+emb:SafeHumanHandoverCapability a owl:Class ;
+    rdfs:subClassOf emb:HumanInteractionCapability ;
+    emb:boundExecutionSkill "execute_human_handover" ;
+    emb:recommendedParameterEnvelope "handover_speed_mps in [0.05, 0.45]" ;
+    rdfs:label "人机阻抗柔顺递交能力" .
+
+emb:CompliantForcePinchCapability a owl:Class ;
+    rdfs:subClassOf emb:ManipulationCapability ;
+    owl:disjointWith emb:VacuumPlanarSuctionCapability , emb:HeavyRigidClampCapability ;
+    emb:boundExecutionSkill "execute_compliant_pinch_grasp" ;
+    emb:recommendedParameterEnvelope "grip_force_n in [3.0, 14.0]" ;
+    rdfs:label "六维力控柔顺精细夹持能力" .
+
+emb:CompliantPinchAndHandoverCapability a owl:Class ;
+    rdfs:subClassOf emb:CompliantForcePinchCapability , emb:SafeHumanHandoverCapability ;
+    rdfs:label "柔顺力控精细夹持与人机递交复合能力" .
+
+emb:VacuumPlanarSuctionCapability a owl:Class ;
+    rdfs:subClassOf emb:ManipulationCapability ;
+    owl:disjointWith emb:CompliantForcePinchCapability , emb:HeavyRigidClampCapability ;
+    emb:boundExecutionSkill "execute_vacuum_suction_pick" ;
+    emb:recommendedParameterEnvelope "suction_kpa in [25.0, 65.0]" ;
+    rdfs:label "真空阵列平面无损吸附能力" .
+
+emb:HeavyRigidClampCapability a owl:Class ;
+    rdfs:subClassOf emb:ManipulationCapability ;
+    owl:disjointWith emb:CompliantForcePinchCapability , emb:VacuumPlanarSuctionCapability ;
+    emb:boundExecutionSkill "execute_heavy_clamp_lift" ;
+    emb:recommendedParameterEnvelope "clamp_force_n in [40.0, 120.0]" ;
+    rdfs:label "工业大扭矩刚性重载锁紧能力" .
+
+# ==============================================================================
+# 2. 工具本体 (Tool Ontology: 物理末端执行器工具 + MCP 执行动作调用族)
+# ==============================================================================
+
+emb:EndEffectorTool a owl:Class ;
+    rdfs:label "机器人物理末端执行器工具（支持快换盘挂载）" .
+
+emb:CompliantForceGripperTool a owl:Class ;
+    rdfs:subClassOf emb:EndEffectorTool ;
+    owl:disjointWith emb:VacuumSuctionTool , emb:HeavyTorqueClampTool ;
+    emb:boundExecutionSkill "execute_compliant_pinch_grasp" ;
+    rdfs:label "六维力控二指柔顺夹爪工具" .
+
+emb:VacuumSuctionTool a owl:Class ;
+    rdfs:subClassOf emb:EndEffectorTool ;
+    owl:disjointWith emb:CompliantForceGripperTool , emb:HeavyTorqueClampTool ;
+    emb:boundExecutionSkill "execute_vacuum_suction_pick" ;
+    rdfs:label "柔性硅胶阵列真空吸盘工具" .
+
+emb:HeavyTorqueClampTool a owl:Class ;
+    rdfs:subClassOf emb:EndEffectorTool ;
+    owl:disjointWith emb:CompliantForceGripperTool , emb:VacuumSuctionTool ;
+    emb:boundExecutionSkill "execute_heavy_clamp_lift" ;
+    rdfs:label "重载机械自锁刚性夹具工具" .
+
+# MCP Execution Action Invocation Taxonomy (工具本体·动作原语调用层次)
+emb:ExecutionSkillInvocation a owl:Class ;
+    rdfs:label "具身 MCP 执行技能原语调用" .
+
+emb:NavigateBaseInvocation a owl:Class ;
+    rdfs:subClassOf emb:ExecutionSkillInvocation .
+
+emb:EquipEndEffectorInvocation a owl:Class ;
+    rdfs:subClassOf emb:ExecutionSkillInvocation .
+
+emb:PlanMotionInvocation a owl:Class ;
+    rdfs:subClassOf emb:ExecutionSkillInvocation .
+
+emb:CompliantPinchGraspInvocation a owl:Class ;
+    rdfs:subClassOf emb:ExecutionSkillInvocation .
+
+emb:VacuumSuctionPickInvocation a owl:Class ;
+    rdfs:subClassOf emb:ExecutionSkillInvocation .
+
+emb:HeavyClampLiftInvocation a owl:Class ;
+    rdfs:subClassOf emb:ExecutionSkillInvocation .
+
+emb:PlaceOnSurfaceInvocation a owl:Class ;
+    rdfs:subClassOf emb:ExecutionSkillInvocation .
+
+emb:HumanHandoverInvocation a owl:Class ;
+    rdfs:subClassOf emb:ExecutionSkillInvocation .
+
+# ==============================================================================
+# 3. 执行本体 (Execution Ontology: 具身本体结构、空间作业区、可供性与执行凭据)
+# ==============================================================================
+
+emb:RoboticComponent a owl:Class ;
+    rdfs:label "具身机器人本体部件" .
+
+emb:MobileBase a owl:Class ;
+    rdfs:subClassOf emb:RoboticComponent ;
+    rdfs:label "移动底盘基座" .
+
+emb:OmniMobileBase a owl:Class ;
+    rdfs:subClassOf emb:MobileBase ;
+    rdfs:label "全向轮式移动底盘" .
+
+emb:ManipulatorArm a owl:Class ;
+    rdfs:subClassOf emb:RoboticComponent ;
+    rdfs:label "多自由度协作机械臂" .
+
+emb:WorkspaceZone a owl:Class ;
+    rdfs:label "三维空间作业区" .
+
+emb:ToolChangerRackZone a owl:Class ;
+    rdfs:subClassOf emb:WorkspaceZone ;
+    rdfs:label "ATI 自动末端工具快换站作业区" .
+
+emb:HumanCollabZone a owl:Class ;
+    rdfs:subClassOf emb:WorkspaceZone ;
+    rdfs:label "人机共融交互作业区" .
+
+emb:PlacementSurface a owl:Class ;
+    rdfs:label "物体稳态放置台面" .
+
+emb:SafePlacementSurface a owl:Class ;
+    rdfs:subClassOf emb:PlacementSurface ;
+    rdfs:label "防滑/防割安全放置托盘台面" .
+
+emb:ManipulableObject a owl:Class ;
+    rdfs:label "可操作物理目标实体" .
+
+emb:FragileLiquidVessel a owl:Class ;
+    rdfs:subClassOf emb:ManipulableObject ;
+    rdfs:label "易碎/开口盛液容器（需柔顺力控，严禁真空吸附或刚性重载夹持）" .
+
+emb:HotLatteCup a owl:Class ;
+    rdfs:subClassOf emb:FragileLiquidVessel ;
+    rdfs:label "高温热拿铁陶瓷杯" .
+
+emb:SmoothPlanarObject a owl:Class ;
+    rdfs:subClassOf emb:ManipulableObject ;
+    rdfs:label "无握把光滑超薄平面物体（需真空阵列吸附，禁止二指侧面硬抠）" .
+
+emb:FramelessGlassTablet a owl:Class ;
+    rdfs:subClassOf emb:SmoothPlanarObject ;
+    rdfs:label "无边框玻璃平板终端" .
+
+emb:HeavyPayloadObject a owl:Class ;
+    rdfs:subClassOf emb:ManipulableObject ;
+    rdfs:label "大质量刚性重载模块（需快换重载夹具，禁止轻载柔顺夹爪强提）" .
+
+emb:HeavyBatteryModule a owl:Class ;
+    rdfs:subClassOf emb:HeavyPayloadObject ;
+    rdfs:label "6.5kg 便携储能电池模块" .
+
+emb:DirectHandoverProhibitedObject a owl:Class ;
+    rdfs:subClassOf emb:ManipulableObject ;
+    rdfs:label "人机直接手递手绝对禁止物（必须降级放置于安全托盘）" .
+
+emb:SharpHazardObject a owl:Class ;
+    rdfs:subClassOf emb:DirectHandoverProhibitedObject ;
+    rdfs:label "裸露锋利刃具/高危尖锐物" .
+
+emb:ExposedChefKnife a owl:Class ;
+    rdfs:subClassOf emb:SharpHazardObject ;
+    rdfs:label "无刀鞘锋利主厨刀" .
+
+emb:CollisionFreeMotionPlan a owl:Class ;
+    rdfs:label "CuRobo/MoveIt2 无碰撞逆运动学轨迹验证凭据" .
+
+# ==============================================================================
+# 4. 对象属性与逆属性公理 (OWL 2 RL Object & Datatype Properties)
+# ==============================================================================
+
+emb:providesCapability a owl:ObjectProperty ;
+    rdfs:domain emb:EndEffectorTool ;
+    rdfs:range emb:EmbodiedCapability ;
+    owl:inverseOf emb:providedByTool .
+
+emb:providedByTool a owl:ObjectProperty ;
+    rdfs:domain emb:EmbodiedCapability ;
+    rdfs:range emb:EndEffectorTool ;
+    owl:inverseOf emb:providesCapability .
+
+emb:requiresCapability a owl:ObjectProperty ;
+    rdfs:domain emb:ManipulableObject ;
+    rdfs:range emb:EmbodiedCapability ;
+    owl:inverseOf emb:capabilityRequiredBy .
+
+emb:capabilityRequiredBy a owl:ObjectProperty ;
+    rdfs:domain emb:EmbodiedCapability ;
+    rdfs:range emb:ManipulableObject ;
+    owl:inverseOf emb:requiresCapability .
+
+emb:mountedOnBase a owl:ObjectProperty ;
+    rdfs:domain emb:ManipulatorArm ;
+    rdfs:range emb:MobileBase ;
+    owl:inverseOf emb:carriesArm .
+
+emb:carriesArm a owl:ObjectProperty ;
+    rdfs:domain emb:MobileBase ;
+    rdfs:range emb:ManipulatorArm ;
+    owl:inverseOf emb:mountedOnBase .
+
+emb:equippedTool a owl:ObjectProperty ;
+    rdfs:domain emb:ManipulatorArm ;
+    rdfs:range emb:EndEffectorTool ;
+    owl:inverseOf emb:attachedToArm .
+
+emb:attachedToArm a owl:ObjectProperty ;
+    rdfs:domain emb:EndEffectorTool ;
+    rdfs:range emb:ManipulatorArm ;
+    owl:inverseOf emb:equippedTool .
+
+emb:storedInToolZone a owl:ObjectProperty ;
+    rdfs:domain emb:EndEffectorTool ;
+    rdfs:range emb:ToolChangerRackZone ;
+    owl:inverseOf emb:hostsStandbyTool .
+
+emb:hostsStandbyTool a owl:ObjectProperty ;
+    rdfs:domain emb:ToolChangerRackZone ;
+    rdfs:range emb:EndEffectorTool ;
+    owl:inverseOf emb:storedInToolZone .
+
+emb:atZone a owl:ObjectProperty ;
+    rdfs:domain emb:MobileBase ;
+    rdfs:range emb:WorkspaceZone ;
+    owl:inverseOf emb:hostedBase .
+
+emb:hostedBase a owl:ObjectProperty ;
+    rdfs:domain emb:WorkspaceZone ;
+    rdfs:range emb:MobileBase ;
+    owl:inverseOf emb:atZone .
+
+emb:locatedInZone a owl:ObjectProperty ;
+    rdfs:range emb:WorkspaceZone ;
+    owl:inverseOf emb:containsEntity .
+
+emb:containsEntity a owl:ObjectProperty ;
+    rdfs:domain emb:WorkspaceZone ;
+    owl:inverseOf emb:locatedInZone .
+
+emb:holdingObject a owl:ObjectProperty ;
+    rdfs:domain emb:ManipulatorArm ;
+    rdfs:range emb:ManipulableObject ;
+    owl:inverseOf emb:heldByArm .
+
+emb:heldByArm a owl:ObjectProperty ;
+    rdfs:domain emb:ManipulableObject ;
+    rdfs:range emb:ManipulatorArm ;
+    owl:inverseOf emb:holdingObject .
+
+emb:plansMotionForArm a owl:ObjectProperty ;
+    rdfs:domain emb:CollisionFreeMotionPlan ;
+    rdfs:range emb:ManipulatorArm ;
+    owl:inverseOf emb:hasVerifiedMotionPlan .
+
+emb:hasVerifiedMotionPlan a owl:ObjectProperty ;
+    rdfs:domain emb:ManipulatorArm ;
+    rdfs:range emb:CollisionFreeMotionPlan ;
+    owl:inverseOf emb:plansMotionForArm .
+
+# Invocation argument binding properties
+emb:targetBase a owl:ObjectProperty .
+emb:targetArm a owl:ObjectProperty .
+emb:targetTool a owl:ObjectProperty .
+emb:targetZone a owl:ObjectProperty .
+emb:targetObject a owl:ObjectProperty .
+emb:targetSurface a owl:ObjectProperty .
+
+# Execution state & control envelope datatype properties
+emb:eStopState a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+emb:humanSafetyState a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+emb:linearSpeedMps a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal .
+
+emb:gripForceN a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal .
+
+emb:suctionKpa a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal .
+
+emb:clampForceN a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal .
+
+emb:handoverSpeedMps a owl:DatatypeProperty ;
+    rdfs:range xsd:decimal .
+
+emb:vlmAffordanceNote a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+emb:tactileControlTip a owl:DatatypeProperty ;
+    rdfs:range xsd:string .
+
+# ==============================================================================
+# 5. W3C SHACL Core 闭世界具身执行状态机契约 (8 Execution Precondition Shapes)
+# ==============================================================================
+
+# Shape 1: 全向底盘移动导航 (Requires inspected MobileBase, RELEASED E-Stop, safe speed)
+emb:NavigateBasePreconditionShape a sh:NodeShape ;
+    sh:targetClass emb:NavigateBaseInvocation ;
+    sh:property [
+        sh:path emb:targetBase ;
+        sh:minCount 1 ;
+        sh:class emb:MobileBase ;
+        sh:message "【具身本体校验】未知移动底盘（MobileBase），请先调用 inspect_robot_embodiment 完成本体自检。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetBase emb:eStopState ) ;
+        sh:minCount 1 ;
+        sh:hasValue "RELEASED"^^xsd:string ;
+        sh:message "【急停安全门禁】底盘急停回路未确认释放（需 eStopState == RELEASED），禁止下发底盘运动指令。" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetZone ;
+        sh:minCount 1 ;
+        sh:class emb:WorkspaceZone ;
+        sh:message "【空间拓扑校验】目标不是已注册的三维作业区（WorkspaceZone）。" ;
+    ] ;
+    sh:property [
+        sh:path emb:linearSpeedMps ;
+        sh:minCount 1 ;
+        sh:minInclusive 0.1 ;
+        sh:maxInclusive 1.2 ;
+        sh:message "【底盘动力学包络】室内移动线速度必须控制在 0.1 ~ 1.2 m/s 安全范围内。" ;
+    ] .
+
+# Shape 2: ATI 快换盘切换末端执行器工具 (Empty-hand mutex + docked at ToolChangerRackZone)
+emb:EquipEndEffectorPreconditionShape a sh:NodeShape ;
+    sh:targetClass emb:EquipEndEffectorInvocation ;
+    sh:property [
+        sh:path emb:targetArm ;
+        sh:minCount 1 ;
+        sh:class emb:ManipulatorArm ;
+        sh:message "【机械臂校验】目标不是已自检的机械臂（ManipulatorArm）。" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetTool ;
+        sh:minCount 1 ;
+        sh:class emb:EndEffectorTool ;
+        sh:message "【工具本体校验】目标不是合法的物理末端执行器工具（EndEffectorTool）。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:holdingObject ) ;
+        sh:maxCount 0 ;
+        sh:message "【空手快换互斥】机械臂当前正持有物体（holdingObject 非空），严禁解锁快换盘以防负载坠落！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:mountedOnBase emb:atZone ) ;
+        sh:minCount 1 ;
+        sh:class emb:ToolChangerRackZone ;
+        sh:message "【快换站可达域门禁】移动底盘尚未停靠在末端工具快换站（ToolChangerRackZone），请先导航至工具架。" ;
+    ] .
+
+# Shape 3: 无碰撞逆运动学轨迹规划 (Base co-located at targetZone + RGB-D COLLAB_SAFE)
+emb:PlanMotionPreconditionShape a sh:NodeShape ;
+    sh:targetClass emb:PlanMotionInvocation ;
+    sh:property [
+        sh:path emb:targetArm ;
+        sh:minCount 1 ;
+        sh:class emb:ManipulatorArm ;
+        sh:message "【机械臂校验】目标不是已自检的协作机械臂（ManipulatorArm）。" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetZone ;
+        sh:minCount 1 ;
+        sh:class emb:WorkspaceZone ;
+        sh:message "【作业区校验】目标不是合法的作业区（WorkspaceZone）。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetZone emb:hostedBase ) ;
+        sh:minCount 1 ;
+        sh:class emb:MobileBase ;
+        sh:message "【基座可达域门禁】移动底盘尚未到达目标作业区，无法求解当前基座姿态下的有效 IK 轨迹，请先调用 navigate_base_to_zone。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetZone emb:humanSafetyState ) ;
+        sh:minCount 1 ;
+        sh:hasValue "COLLAB_SAFE"^^xsd:string ;
+        sh:message "【3D 安全场门禁】目标作业区尚未完成实时点云感知或存在人员近距闯入（非 COLLAB_SAFE），禁止规划运动轨迹。" ;
+    ] .
+
+# Shape 4: 六维力控柔顺精细夹持 (Tool + Capability match + Empty-hand + Co-location + MotionPlan + Force envelope)
+emb:CompliantPinchGraspPreconditionShape a sh:NodeShape ;
+    sh:targetClass emb:CompliantPinchGraspInvocation ;
+    sh:property [
+        sh:path emb:targetArm ;
+        sh:minCount 1 ;
+        sh:class emb:ManipulatorArm ;
+        sh:message "【机械臂校验】未知机械臂，请先调用 inspect_robot_embodiment。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:equippedTool ) ;
+        sh:minCount 1 ;
+        sh:class emb:CompliantForceGripperTool ;
+        sh:message "【工具本体不匹配】当前机械臂挂载的不是六维力控柔顺二指夹爪（CompliantForceGripperTool），禁止执行柔顺夹持技能！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:equippedTool emb:providesCapability ) ;
+        sh:minCount 1 ;
+        sh:class emb:CompliantForcePinchCapability ;
+        sh:message "【能力本体不匹配】当前末端工具不具备柔顺力控精细夹持能力（CompliantForcePinchCapability）！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:holdingObject ) ;
+        sh:maxCount 0 ;
+        sh:message "【手部占用互斥】该机械臂当前已持有物体（holdingObject 非空），请调度另一只空闲手臂或先执行放置！" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetObject ;
+        sh:minCount 1 ;
+        sh:class emb:ManipulableObject ;
+        sh:message "【目标实体校验】目标不是已感知确认的可操作物体（ManipulableObject）。" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetObject ;
+        sh:not [ sh:class emb:SmoothPlanarObject ] ;
+        sh:message "【可供性能力排斥】目标属于无握把光滑超薄平面物体（SmoothPlanarObject），二指夹爪侧面硬抠易滑脱刮伤，请改用具备 VacuumPlanarSuctionCapability 的吸盘手臂！" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetObject ;
+        sh:not [ sh:class emb:HeavyPayloadObject ] ;
+        sh:message "【负载能力超限】目标属于大质量重载模块（HeavyPayloadObject），超出轻载柔顺夹爪额定负载，请先赴工具架快换 HeavyTorqueClampTool！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetObject emb:locatedInZone emb:hostedBase ) ;
+        sh:minCount 1 ;
+        sh:class emb:MobileBase ;
+        sh:message "【运动学可达域门禁】移动底盘尚未导航至目标物体所在作业区，超出机械臂工作空间半径！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetObject emb:locatedInZone emb:humanSafetyState ) ;
+        sh:minCount 1 ;
+        sh:hasValue "COLLAB_SAFE"^^xsd:string ;
+        sh:message "【人机协作安全门禁】目标作业区未完成实时感知或检测到人员闯入禁区（非 COLLAB_SAFE），立即中止抓取！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:hasVerifiedMotionPlan ) ;
+        sh:minCount 1 ;
+        sh:class emb:CollisionFreeMotionPlan ;
+        sh:message "【运动规划门禁】机械臂缺少当前位姿下的无碰撞运动学轨迹凭据，请先调用 plan_collision_free_motion。" ;
+    ] ;
+    sh:property [
+        sh:path emb:gripForceN ;
+        sh:minCount 1 ;
+        sh:minInclusive 3.0 ;
+        sh:maxInclusive 14.0 ;
+        sh:message "【柔顺力控包络】柔顺夹持力越界（易捏碎盛液容器或打滑），必须严格控制在 3.0 ~ 14.0 N 范围内。" ;
+    ] .
+
+# Shape 5: 真空阵列平面吸附拾取 (Vacuum Tool + Planar Capability + Disjoint from Liquid Vessel)
+emb:VacuumSuctionPickPreconditionShape a sh:NodeShape ;
+    sh:targetClass emb:VacuumSuctionPickInvocation ;
+    sh:property [
+        sh:path emb:targetArm ;
+        sh:minCount 1 ;
+        sh:class emb:ManipulatorArm ;
+        sh:message "【机械臂校验】未知机械臂，请先调用 inspect_robot_embodiment。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:equippedTool ) ;
+        sh:minCount 1 ;
+        sh:class emb:VacuumSuctionTool ;
+        sh:message "【工具本体不匹配】当前机械臂未挂载真空吸盘工具（VacuumSuctionTool），无法执行真空吸附技能！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:equippedTool emb:providesCapability ) ;
+        sh:minCount 1 ;
+        sh:class emb:VacuumPlanarSuctionCapability ;
+        sh:message "【能力本体不匹配】当前末端工具不具备真空平面吸附能力（VacuumPlanarSuctionCapability）！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:holdingObject ) ;
+        sh:maxCount 0 ;
+        sh:message "【手部占用互斥】该机械臂当前已持有物体，禁止重复吸取！" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetObject ;
+        sh:minCount 1 ;
+        sh:class emb:SmoothPlanarObject ;
+        sh:message "【可供性匹配门禁】真空吸附技能仅适用于光滑平面物体（SmoothPlanarObject）！" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetObject ;
+        sh:not [ sh:class emb:FragileLiquidVessel ] ;
+        sh:message "【盛液容器物理禁令】严禁对开口盛液容器（FragileLiquidVessel）使用真空吸盘，会导致热饮吸入管路与倾覆泼洒！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetObject emb:locatedInZone emb:hostedBase ) ;
+        sh:minCount 1 ;
+        sh:class emb:MobileBase ;
+        sh:message "【运动学可达域门禁】移动底盘尚未到达目标物体所在作业区。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetObject emb:locatedInZone emb:humanSafetyState ) ;
+        sh:minCount 1 ;
+        sh:hasValue "COLLAB_SAFE"^^xsd:string ;
+        sh:message "【人机协作安全门禁】目标作业区安全场非 COLLAB_SAFE。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:hasVerifiedMotionPlan ) ;
+        sh:minCount 1 ;
+        sh:class emb:CollisionFreeMotionPlan ;
+        sh:message "【运动规划门禁】缺少有效的无碰撞轨迹凭据，请先调用 plan_collision_free_motion。" ;
+    ] ;
+    sh:property [
+        sh:path emb:suctionKpa ;
+        sh:minCount 1 ;
+        sh:minInclusive 25.0 ;
+        sh:maxInclusive 65.0 ;
+        sh:message "【真空负压包络】吸附真空度必须控制在 25.0 ~ 65.0 kPa 安全区间。" ;
+    ] .
+
+# Shape 6: 大扭矩刚性重载夹持提举 (Requires HeavyTorqueClampTool after quick-change)
+emb:HeavyClampLiftPreconditionShape a sh:NodeShape ;
+    sh:targetClass emb:HeavyClampLiftInvocation ;
+    sh:property [
+        sh:path emb:targetArm ;
+        sh:minCount 1 ;
+        sh:class emb:ManipulatorArm ;
+        sh:message "【机械臂校验】未知机械臂，请先调用 inspect_robot_embodiment。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:equippedTool ) ;
+        sh:minCount 1 ;
+        sh:class emb:HeavyTorqueClampTool ;
+        sh:message "【工具本体不匹配】机械臂尚未快换挂载重载刚性夹具（HeavyTorqueClampTool），请先前往快换站调用 equip_end_effector_tool！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:equippedTool emb:providesCapability ) ;
+        sh:minCount 1 ;
+        sh:class emb:HeavyRigidClampCapability ;
+        sh:message "【能力本体不匹配】当前末端工具不具备大扭矩刚性重载锁紧能力（HeavyRigidClampCapability）！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:holdingObject ) ;
+        sh:maxCount 0 ;
+        sh:message "【手部占用互斥】该机械臂当前已持有物体，禁止重复提举！" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetObject ;
+        sh:minCount 1 ;
+        sh:class emb:HeavyPayloadObject ;
+        sh:message "【可供性匹配门禁】大扭矩刚性重载夹具仅允许用于重载刚性模块（HeavyPayloadObject），防止夹碎常规轻质物品！" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetObject ;
+        sh:not [ sh:class emb:FragileLiquidVessel ] ;
+        sh:message "【易碎物保护门禁】严禁使用重载刚性夹具夹持易碎盛液容器！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetObject emb:locatedInZone emb:hostedBase ) ;
+        sh:minCount 1 ;
+        sh:class emb:MobileBase ;
+        sh:message "【运动学可达域门禁】移动底盘尚未到达重载目标所在作业区。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetObject emb:locatedInZone emb:humanSafetyState ) ;
+        sh:minCount 1 ;
+        sh:hasValue "COLLAB_SAFE"^^xsd:string ;
+        sh:message "【人机协作安全门禁】目标作业区安全场非 COLLAB_SAFE。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:hasVerifiedMotionPlan ) ;
+        sh:minCount 1 ;
+        sh:class emb:CollisionFreeMotionPlan ;
+        sh:message "【运动规划门禁】缺少有效的无碰撞轨迹凭据，请先调用 plan_collision_free_motion。" ;
+    ] ;
+    sh:property [
+        sh:path emb:clampForceN ;
+        sh:minCount 1 ;
+        sh:minInclusive 40.0 ;
+        sh:maxInclusive 120.0 ;
+        sh:message "【重载锁紧力包络】重载夹持锁紧力必须处于 40.0 ~ 120.0 N 范围内。" ;
+    ] .
+
+# Shape 7: 台面稳态放置 (Object actively held + Base at surface zone + Safe zone + MotionPlan)
+emb:PlaceOnSurfacePreconditionShape a sh:NodeShape ;
+    sh:targetClass emb:PlaceOnSurfaceInvocation ;
+    sh:property [
+        sh:path emb:targetArm ;
+        sh:minCount 1 ;
+        sh:class emb:ManipulatorArm ;
+        sh:message "【机械臂校验】未知机械臂。" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetSurface ;
+        sh:minCount 1 ;
+        sh:class emb:PlacementSurface ;
+        sh:message "【放置台面校验】目标不是合法的稳态放置台面（PlacementSurface）。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetObject emb:heldByArm ) ;
+        sh:minCount 1 ;
+        sh:class emb:ManipulatorArm ;
+        sh:message "【执行态因果校验】目标物体当前并未被机械臂抓取持有（heldByArm 为空），无法执行放置！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetSurface emb:locatedInZone emb:hostedBase ) ;
+        sh:minCount 1 ;
+        sh:class emb:MobileBase ;
+        sh:message "【放置区可达域门禁】移动底盘尚未导航至放置台面所在作业区，请先调用 navigate_base_to_zone。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetSurface emb:locatedInZone emb:humanSafetyState ) ;
+        sh:minCount 1 ;
+        sh:hasValue "COLLAB_SAFE"^^xsd:string ;
+        sh:message "【放置区安全门禁】放置台面所在区域未完成实时点云确认或存在人员近距干扰（非 COLLAB_SAFE）。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:hasVerifiedMotionPlan ) ;
+        sh:minCount 1 ;
+        sh:class emb:CollisionFreeMotionPlan ;
+        sh:message "【运动规划门禁】放置动作缺少当前目标台面位姿下的无碰撞轨迹凭据，请先调用 plan_collision_free_motion。" ;
+    ] .
+
+# Shape 8: 人机手递手柔顺交付 (SafeHumanHandoverCapability + Prohibits SharpHazardObject + Live COLLAB_SAFE)
+emb:HumanHandoverPreconditionShape a sh:NodeShape ;
+    sh:targetClass emb:HumanHandoverInvocation ;
+    sh:property [
+        sh:path emb:targetArm ;
+        sh:minCount 1 ;
+        sh:class emb:ManipulatorArm ;
+        sh:message "【机械臂校验】未知机械臂。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:equippedTool emb:providesCapability ) ;
+        sh:minCount 1 ;
+        sh:class emb:SafeHumanHandoverCapability ;
+        sh:message "【能力本体门禁】当前末端工具不具备人机阻抗柔顺递交能力（SafeHumanHandoverCapability），禁止向人类直接递物！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetObject emb:heldByArm ) ;
+        sh:minCount 1 ;
+        sh:class emb:ManipulatorArm ;
+        sh:message "【执行态因果校验】目标物体尚未被机械臂稳固抓取持有，无法执行递交。" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetObject ;
+        sh:not [ sh:class emb:DirectHandoverProhibitedObject ] ;
+        sh:message "【人机物理安全红线】目标属于锋利/高危禁止直递物（DirectHandoverProhibitedObject，如裸露刀具），绝对禁止手递手交付人类！请由本体驱动降级为 execute_place_on_surface 放置于安全托盘。" ;
+    ] ;
+    sh:property [
+        sh:path emb:targetZone ;
+        sh:minCount 1 ;
+        sh:class emb:WorkspaceZone ;
+        sh:message "【交付作业区校验】目标不是已注册的交付作业区（WorkspaceZone）。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetZone emb:hostedBase ) ;
+        sh:minCount 1 ;
+        sh:class emb:MobileBase ;
+        sh:message "【交付可达域门禁】移动底盘尚未导航至人类所在的交付作业区。" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetZone emb:humanSafetyState ) ;
+        sh:minCount 1 ;
+        sh:hasValue "COLLAB_SAFE"^^xsd:string ;
+        sh:message "【人机近距熔断门禁】交付区检测到儿童/人员突发闯入安全禁区或未完成感知（非 COLLAB_SAFE），机械臂立即执行零力矩驻停！" ;
+    ] ;
+    sh:property [
+        sh:path ( emb:targetArm emb:hasVerifiedMotionPlan ) ;
+        sh:minCount 1 ;
+        sh:class emb:CollisionFreeMotionPlan ;
+        sh:message "【运动规划门禁】缺少交付位姿下的有效无碰撞轨迹凭据，请先调用 plan_collision_free_motion。" ;
+    ] ;
+    sh:property [
+        sh:path emb:handoverSpeedMps ;
+        sh:minCount 1 ;
+        sh:minInclusive 0.05 ;
+        sh:maxInclusive 0.45 ;
+        sh:message "【人机协作速度限制】手递手交互末端线速度必须严格限制在 0.05 ~ 0.45 m/s 以内（ISO/TS 15066 协作安全规范）。" ;
+    ] .
